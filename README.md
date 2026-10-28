@@ -1,2 +1,86 @@
-# Homework 4
-Public repository and stub/testing code for Homework 4 of 10-714.
+# Sparse Graph Learning in Needle with an Application to Sidewalk Accessibility
+
+Final project for 10-714 Deep Learning Systems (Fall 2026), Carnegie Mellon University.
+
+**Team:** Hamza El Alaoui, Christine Mendoza
+
+## Overview
+
+Needle stores every tensor densely. A city sidewalk network is a graph whose adjacency matrix is more than 99 percent zeros, so dense storage wastes memory and compute, and needle cannot train graph neural networks at realistic scale. We close that gap in three layers.
+
+1. **Storage.** We add a `SparseNDArray` class to the backend. It accepts COO input, stores CSR, and converts to and from dense `NDArray`.
+2. **Compute and autodiff.** We write a CPU C++ SpMM kernel (sparse by dense matrix multiplication) and expose it as a `SpMM` tensor operation with a correct backward pass. The operation plugs into needle's existing computational graph, so `autograd.py` stays unchanged.
+3. **Model.** We build a `GraphConv` module on SpMM and combine it with the framework's GRU into a spatiotemporal model. The model forecasts per-node signals on a graph: traffic speeds on METR-LA as the benchmark, and a city sidewalk network as the application.
+
+The project runs on CPU only. CUDA is out of scope.
+
+## Interfaces
+
+The two halves of the project develop in parallel against the interfaces below. A change to any of them requires agreement from both members before merging.
+
+| Interface | Specification |
+|-----------|---------------|
+| Sparse matmul operation | `spmm(A: SparseTensor, X: Tensor) -> Tensor`, with `A` of shape `[n, n]` and `X` of shape `[n, d]`. The caller handles batching. |
+| Graph data file | A `.npz` file with keys `rows`, `cols`, `vals` (COO arrays) and `n` (node count). `SparseNDArray.from_coo(rows, cols, vals, shape)` consumes it. |
+| Model-side placeholder | Until the real operation merges, the model trains against a dense implementation of `spmm` with the same signature. Integration is then a one-line swap. |
+
+## Task breakdown
+
+| # | Task | Owner | Depends on |
+|---|------|-------|------------|
+| 1 | Sparse storage: `SparseNDArray`, COO construction, CSR storage, `from_dense`, `to_dense`, transpose | Hamza | None |
+| 2 | CPU SpMM kernel in `src/ndarray_backend_cpu.cc` with pybind11 registration | Hamza | Task 1 |
+| 3 | Autodiff layer: `SpMM` tensor operation (forward and backward) and the `SparseTensor` wrapper | Hamza | Task 2 |
+| 4 | Verification and benchmarks: equivalence tests against dense matmul, numerical gradient checks, runtime and memory scaling of sparse versus dense from 1K to 100K nodes | Hamza | Task 3 |
+| 5 | Framework gap fill: the modules the model requires (`Linear`, `ReLU`, `GRU`, optimizer) | Christine | None |
+| 6 | Model layer: `GraphConv` module and the spatiotemporal model (graph convolution, GRU over time, prediction head) | Christine | Task 5 |
+| 7 | Data pipeline: METR-LA preprocessing, degree-normalized adjacency, sliding windows, export to `.npz`; optional OpenStreetMap sidewalk graph | Christine | None |
+| 8 | Training loop, baselines (historical average, per-node GRU without graph structure), accuracy evaluation | Christine | Tasks 6, 7 |
+| 9 | Integration: replace the dense placeholder with the real SpMM operation and run end-to-end sparse training | Both | Tasks 3, 8 |
+| 10 | Presentation video (90 seconds) | Both | Tasks 4, 9 |
+| 11 | Final report (Colab notebook, approximately 2,000 words, plus code submission) | Both | Tasks 4, 8, 9 |
+
+## Milestones
+
+| Date | Milestone |
+|------|-----------|
+| Nov 1 | Project proposal submitted |
+| Nov 14 | Course check-in: Tasks 1 to 4 complete (SpMM passing gradient checks); Tasks 5 to 8 complete on the dense placeholder |
+| Nov 20 to 24 | Integration (Task 9) |
+| Nov 28 | Presentation video submitted |
+| Dec 7 | Final report and code submitted |
+
+## Development workflow
+
+### Branches
+
+We keep `main` limited to working, reviewed code. Each task from the table gets a feature branch named `<owner>/<short-task-name>`, for example `hamza/sparse-ndarray` or `christine/graphconv`. Small branches merge sooner, and frequent merges keep each branch close to `main`, so we scope one branch to one task.
+
+### Pull requests
+
+1. Open a pull request from the feature branch into `main` when the task works and its tests pass locally.
+2. Title the PR with the task number and name, for example `Task 3: SpMM autodiff op`.
+3. State in the description what changed, how it was tested, and what the reviewer should examine closely.
+4. The other member reviews every PR before merge. Review correctness first, then clarity and comments: the course grades both.
+5. Resolve the comments, then merge with a merge commit rather than a squash, so the history stays readable when we write the report.
+6. Delete the feature branch after merging.
+
+### Commits
+
+We write commit messages in the imperative mood with a short summary line, for example `Add CSR transpose to SparseNDArray`. Each commit is a logically complete unit, not an end-of-day snapshot. Datasets and generated files stay out of git: `data/*.npz` and build artifacts belong in `.gitignore`.
+
+### Tests
+
+Every framework change lands with tests in `tests/test_sparse.py`, and we run `python -m pytest tests/test_sparse.py` before opening a PR. A numerical gradient check is the acceptance criterion for any operation with a backward pass, because it catches a wrong gradient before the model silently trains on it.
+
+## Repository structure
+
+```
+python/needle/backend_ndarray/sparse_ndarray.py   Sparse storage (Task 1)
+src/ndarray_backend_cpu.cc                        CPU kernels (Task 2)
+python/needle/ops/ops_sparse.py                   SpMM op and wrappers (Task 3)
+python/needle/nn/nn_graph.py                      GraphConv and model (Task 6)
+tests/test_sparse.py                              Tests and benchmarks (Task 4)
+data/prepare_graph.py                             Preprocessing (Task 7)
+apps/                                             Training and report notebook (Tasks 8, 11)
+```
