@@ -12,3 +12,6 @@ __pycache__
 build/
 data/
 hw4.tar.gz
+# generated benchmark output
+benchmarks/results/
+.pytest_cache/
