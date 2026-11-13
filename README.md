@@ -73,14 +73,23 @@ We write commit messages in the imperative mood with a short summary line, for e
 
 Every framework change lands with tests in `tests/test_sparse.py`, and we run `python -m pytest tests/test_sparse.py` before opening a PR. A numerical gradient check is the acceptance criterion for any operation with a backward pass, because it catches a wrong gradient before the model silently trains on it.
 
+## Build, test, benchmark
+
+```
+make                                      # compile the C++ backend (needs cmake and pybind11)
+python3 -m pytest tests/test_sparse.py    # storage, SpMM and gradient tests on both CPU devices
+python3 benchmarks/bench_spmm.py          # sparse vs dense scaling; writes benchmarks/results/
+```
+
 ## Repository structure
 
 ```
 python/needle/backend_ndarray/sparse_ndarray.py   Sparse storage (Task 1)
-src/ndarray_backend_cpu.cc                        CPU kernels (Task 2)
-python/needle/ops/ops_sparse.py                   SpMM op and wrappers (Task 3)
+src/ndarray_backend_cpu.cc                        CPU kernels: SpMM, CSR transpose (Task 2)
+python/needle/ops/ops_sparse.py                   SpMM op and SparseTensor wrapper (Task 3)
 python/needle/nn/nn_graph.py                      GraphConv and model (Task 6)
-tests/test_sparse.py                              Tests and benchmarks (Task 4)
+tests/test_sparse.py                              Equivalence and gradient tests (Task 4)
+benchmarks/bench_spmm.py                          Runtime and memory scaling (Task 4)
 data/prepare_graph.py                             Preprocessing (Task 7)
 apps/                                             Training and report notebook (Tasks 8, 11)
 ```
