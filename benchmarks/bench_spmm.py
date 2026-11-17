@@ -36,8 +36,10 @@ from needle import backend_ndarray as nd
 from needle.backend_ndarray import SparseNDArray
 from needle.ops import SparseTensor, spmm
 
-# grid side lengths; n = side * side nodes
-DEFAULT_SIDES = [32, 45, 71, 100, 128, 224, 317]
+# Grid side lengths; n = side * side nodes. Every side is a multiple of 4, so n
+# is a multiple of needle's matmul tile size and the dense baseline always
+# takes its fast tiled path (the comparison is against dense at its best).
+DEFAULT_SIDES = [32, 44, 72, 100, 128, 224, 316]
 BYTES_PER_FLOAT = 4
 
 
