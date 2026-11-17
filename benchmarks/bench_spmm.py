@@ -130,9 +130,6 @@ def write_csv(results, path):
 
 def plot(results, features, path):
     """Two panels with separate axes: time per propagation step, and memory for A."""
-    import matplotlib
-
-    matplotlib.use("Agg")
     import matplotlib.pyplot as plt
 
     sparse_color, dense_color = "#257de0", "#f47230"
@@ -208,6 +205,9 @@ def main():
     parser.add_argument("--out", default="benchmarks/results", help="output directory")
     args = parser.parse_args()
 
+    import matplotlib
+
+    matplotlib.use("Agg")  # script use: draw to a file, no display needed
     os.makedirs(args.out, exist_ok=True)
     results = run(args.sides, args.features, args.dense_max_gb, args.repeats, nd.cpu())
     write_csv(results, os.path.join(args.out, "spmm_scaling.csv"))
