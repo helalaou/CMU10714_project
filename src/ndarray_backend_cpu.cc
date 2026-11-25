@@ -43,7 +43,40 @@ void Fill(AlignedArray* out, scalar_t val) {
   }
 }
 
+void FuncByIndex(const AlignedArray& a, AlignedArray* out,
+    std::function<void(const AlignedArray&, AlignedArray*, int, int)> func, 
+    std::vector<int32_t> shape, std::vector<int32_t> strides, size_t offset, size_t max_size) {
+  
+  // initialize
+  std::vector<int32_t> counts(shape.size(), 0);
+  int strided_index = offset;
 
+  // fill the array
+  for (int compact_index = 0; compact_index < max_size; compact_index++) {  // out_index gets incremented after each loop
+    
+    func(a, out, strided_index, compact_index);  // call what you want to do
+    
+    // increment counts
+    int d = shape.size() - 1;
+    counts[d] = counts[d] + 1;
+    while (d > 0 && counts[d] == shape[d]) {
+      counts[d] = 0;  // reset
+      d = d - 1;  // continue resetting
+      counts[d] = counts[d] + 1;  // increment the rest
+    }
+    
+    // compute the next strided_index
+    strided_index = offset;
+    for (int s = 0; s < strides.size(); s++) {
+      strided_index = strided_index + counts[s]*strides[s];
+    }
+  }
+}
+
+// later: templates?
+void CompactHelper(const AlignedArray& a, AlignedArray* out, int strided_index, int compact_index) {
+  out->ptr[compact_index] = a.ptr[strided_index];  // assign values
+}
 
 void Compact(const AlignedArray& a, AlignedArray* out, std::vector<int32_t> shape,
              std::vector<int32_t> strides, size_t offset) {
@@ -62,8 +95,12 @@ void Compact(const AlignedArray& a, AlignedArray* out, std::vector<int32_t> shap
    *  function will implement here, so we won't repeat this note.)
    */
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  FuncByIndex(a, out, CompactHelper, shape, strides, offset, out->size);
   /// END SOLUTION
+}
+
+void EwiseSetitemHelper(const AlignedArray& a, AlignedArray* out, int strided_index, int compact_index) {
+  out->ptr[strided_index] = a.ptr[compact_index];
 }
 
 void EwiseSetitem(const AlignedArray& a, AlignedArray* out, std::vector<int32_t> shape,
@@ -79,7 +116,7 @@ void EwiseSetitem(const AlignedArray& a, AlignedArray* out, std::vector<int32_t>
    *   offset: offset of the *out* array (not a, which has zero offset, being compact)
    */
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  FuncByIndex(a, out, EwiseSetitemHelper, shape, strides, offset, a.size);
   /// END SOLUTION
 }
 
@@ -100,7 +137,31 @@ void ScalarSetitem(const size_t size, scalar_t val, AlignedArray* out, std::vect
    */
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  // later: combine with modular indexing
+  // initialize
+  std::vector<int32_t> counts(shape.size(), 0);
+  int strided_index = offset;
+
+  // fill the array
+  for (int compact_index = 0; compact_index < size; compact_index++) {  // out_index gets incremented after each loop
+    
+    out->ptr[strided_index] = val;
+    
+    // increment counts
+    int d = shape.size() - 1;
+    counts[d] = counts[d] + 1;
+    while (d > 0 && counts[d] == shape[d]) {
+      counts[d] = 0;  // reset
+      d = d - 1;  // continue resetting
+      counts[d] = counts[d] + 1;  // increment the rest
+    }
+    
+    // compute the next strided_index
+    strided_index = offset;
+    for (int s = 0; s < strides.size(); s++) {
+      strided_index = strided_index + counts[s]*strides[s];
+    }
+  }
   /// END SOLUTION
 }
 
@@ -143,6 +204,98 @@ void ScalarAdd(const AlignedArray& a, scalar_t val, AlignedArray* out) {
  * signatures above.
  */
 
+void EwiseMul(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = a.ptr[i] * b.ptr[i];
+  }
+}
+
+void ScalarMul(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = a.ptr[i] * val;
+  }
+}
+
+void EwiseDiv(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = a.ptr[i] / b.ptr[i];
+  }
+}
+
+void ScalarDiv(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = a.ptr[i] / val;
+  }
+}
+
+void ScalarPower(const AlignedArray& a, scalar_t val, AlignedArray* out) {  // TODO: fix
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = std::pow(a.ptr[i], val);
+  }
+}
+
+void EwiseMaximum(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    if (a.ptr[i] >= b.ptr[i]) {
+      out->ptr[i] = a.ptr[i];
+    } else {
+      out->ptr[i] = b.ptr[i];
+    }
+  }
+}
+
+void ScalarMaximum(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    if (a.ptr[i] >= val) {
+      out->ptr[i] = a.ptr[i];
+    } else {
+      out->ptr[i] = val;
+    }
+  }
+}
+
+void EwiseEq(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = (a.ptr[i] == b.ptr[i]);
+  }
+}
+
+void ScalarEq(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = (a.ptr[i] == val);
+  }
+}
+
+void EwiseGe(const AlignedArray& a, const AlignedArray& b, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = (a.ptr[i] >= b.ptr[i]);
+  }
+}
+
+void ScalarGe(const AlignedArray& a, scalar_t val, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = (a.ptr[i] >= val);
+  }
+}
+
+void EwiseLog(const AlignedArray& a, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = std::log(a.ptr[i]);
+  }
+}
+
+void EwiseExp(const AlignedArray& a, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = std::exp(a.ptr[i]);
+  }
+}
+
+void EwiseTanh(const AlignedArray& a, AlignedArray* out) {
+  for (size_t i = 0; i < a.size; i++) {
+    out->ptr[i] = std::tanh(a.ptr[i]);
+  }
+}
+// end of that set of naive implementations
 
 void Matmul(const AlignedArray& a, const AlignedArray& b, AlignedArray* out, uint32_t m, uint32_t n,
             uint32_t p) {
@@ -160,7 +313,15 @@ void Matmul(const AlignedArray& a, const AlignedArray& b, AlignedArray* out, uin
    */
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  // (see slide 10 of https://dlsyscourse.org/slides/11-hardware-acceleration.pdf)
+  for (uint32_t a_row = 0; a_row < m; a_row++) {
+    for (uint32_t b_col = 0; b_col < p; b_col++) {
+      out->ptr[(a_row * p) + b_col] = 0;
+      for (uint32_t k = 0; k < n; k++) {
+        out->ptr[(a_row * p) + b_col] += a.ptr[(a_row * n) + k] * b.ptr[(k * p) + b_col];
+      }
+    }
+  }
   /// END SOLUTION
 }
 
@@ -190,7 +351,13 @@ inline void AlignedDot(const float* __restrict__ a,
   out = (float*)__builtin_assume_aligned(out, TILE * ELEM_SIZE);
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  for (int a_row = 0; a_row < TILE; a_row++) {
+    for (int b_col = 0; b_col < TILE; b_col++) {
+      for (int k = 0; k < TILE; k++) {
+        out[(a_row * TILE) + b_col] += a[(a_row * TILE) + k] * b[(k * TILE) + b_col];
+      }
+    }
+  }
   /// END SOLUTION
 }
 
@@ -216,7 +383,14 @@ void MatmulTiled(const AlignedArray& a, const AlignedArray& b, AlignedArray* out
    *
    */
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  Fill(out, 0);
+  for (uint32_t a_row = 0; a_row < m/TILE; a_row++) {
+    for (uint32_t b_col = 0; b_col < p/TILE; b_col++) {
+      for (uint32_t k = 0; k < n/TILE; k++) {
+        AlignedDot(&a.ptr[((a_row * (n/TILE)) + k) * TILE * TILE], &b.ptr[((k * (p/TILE)) + b_col) * TILE * TILE], &out->ptr[((a_row * (p/TILE)) + b_col) * TILE * TILE]);
+      }
+    }
+  }
   /// END SOLUTION
 }
 
@@ -231,7 +405,17 @@ void ReduceMax(const AlignedArray& a, AlignedArray* out, size_t reduce_size) {
    */
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  size_t a_index = 0;
+  for (int i = 0; i < out->size; i++) {  // each group
+    scalar_t max_of_block = a.ptr[a_index];
+    for (int j = 0; j < reduce_size; j++) {
+      if (a.ptr[a_index] > max_of_block) {
+        max_of_block = a.ptr[a_index];
+      }
+      a_index++;
+    }
+    out->ptr[i] = max_of_block;
+  }
   /// END SOLUTION
 }
 
@@ -246,7 +430,16 @@ void ReduceSum(const AlignedArray& a, AlignedArray* out, size_t reduce_size) {
    */
 
   /// BEGIN SOLUTION
-  assert(false && "Not Implemented");
+  size_t a_index = 0;
+  for (int i = 0; i < out->size; i++) {  // each group
+    scalar_t running_sum = 0;
+    for (int j = 0; j < reduce_size; j++) {
+      running_sum = running_sum + a.ptr[a_index];
+      out->ptr[i] = running_sum;
+      a_index++;
+    }
+    out->ptr[i] = running_sum;
+  }
   /// END SOLUTION
 }
 

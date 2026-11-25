@@ -25,7 +25,11 @@ class SGD(Optimizer):
 
     def step(self):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        for param in self.params:
+            current_value = self.u.setdefault(param, ndl.init.zeros_like(param))
+            gradient = param.grad.data + (self.weight_decay * param.data)
+            self.u[param] = self.momentum * current_value + (1 - self.momentum) * gradient
+            param.data = ndl.Tensor(param.data - self.lr * self.u[param], dtype=param.dtype)
         ### END YOUR SOLUTION
 
     def clip_grad_norm(self, max_norm=0.25):
@@ -61,5 +65,17 @@ class Adam(Optimizer):
 
     def step(self):
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        old_t = self.t
+        new_t = old_t + 1
+        for param in self.params:
+            current_value_m = self.m.setdefault(param, ndl.init.zeros_like(param))
+            current_value_v = self.v.setdefault(param, ndl.init.zeros_like(param))
+            gradient = param.grad.data + (self.weight_decay * param.data)
+            self.m[param] = self.beta1 * current_value_m + (1 - self.beta1) * gradient
+            self.v[param] = self.beta2 * current_value_v + (1 - self.beta2) * ndl.ops.power_scalar(gradient, 2)
+            bias_corrected_m = self.m[param] / (1 - self.beta1 ** new_t)
+            bias_corrected_v = self.v[param] / (1 - self.beta2 ** new_t)
+            fraction_term = (self.lr * bias_corrected_m) / (bias_corrected_v ** 0.5 + self.eps)
+            param.data = ndl.Tensor(param.data - fraction_term, dtype=param.dtype)
+        self.t = new_t
         ### END YOUR SOLUTION

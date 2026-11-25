@@ -86,26 +86,35 @@ class Linear(Module):
         self.out_features = out_features
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.weight = Parameter(init.kaiming_uniform(fan_in=self.in_features, fan_out=self.out_features, device=device, dtype=dtype))
+        self.bias = Parameter(init.kaiming_uniform(fan_in=self.out_features, fan_out=1, device=device, dtype=dtype).reshape((self.out_features,))) if bias \
+            else None
         ### END YOUR SOLUTION
 
     def forward(self, X: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        out = X.matmul(self.weight)
+        if self.bias is not None:
+            out = out + self.bias.reshape((1, self.out_features)).broadcast_to(out.shape)
+        return out
         ### END YOUR SOLUTION
 
 
 class Flatten(Module):
     def forward(self, X: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        batch_dim, *others = X.shape
+        desired_flat_dim = 1
+        for num in others:
+            desired_flat_dim *= num
+        return X.reshape((batch_dim, desired_flat_dim))
         ### END YOUR SOLUTION
 
 
 class ReLU(Module):
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return ops.relu(x)
         ### END YOUR SOLUTION
 
 class Sequential(Module):
@@ -115,14 +124,23 @@ class Sequential(Module):
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        i = 0
+        result = x
+        while i < len(self.modules):
+            current_module: Module = self.modules[i]
+            result = current_module(result)
+            i += 1
+        return result
         ### END YOUR SOLUTION
 
 
 class SoftmaxLoss(Module):
     def forward(self, logits: Tensor, y: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        batch_size, num_classes = logits.shape
+        z_i_term = ops.logsumexp(logits, axes=(1,))
+        z_y_term = ops.summation(ops.multiply(logits, init.one_hot(num_classes, y, device=y.device, dtype=y.dtype)), axes=(1,))
+        return ops.divide_scalar(ops.summation(z_i_term - z_y_term), batch_size)
         ### END YOUR SOLUTION
 
 
@@ -133,12 +151,40 @@ class BatchNorm1d(Module):
         self.eps = eps
         self.momentum = momentum
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.weight = Parameter(init.ones(dim, device=device, dtype=dtype))
+        self.bias = Parameter(init.zeros(dim, device=device, dtype=dtype))
+        self.running_mean = init.zeros(dim, device=device, dtype=dtype)
+        self.running_var = init.ones(dim, device=device, dtype=dtype)
         ### END YOUR SOLUTION
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        broadcast_weight = self.weight.reshape((1, *(self.weight.shape))).broadcast_to(x.shape)
+        broadcast_bias = self.bias.reshape((1, *(self.bias.shape))).broadcast_to(x.shape)
+        batch_size = x.shape[0]
+
+        if self.training is True:
+            # calculate mean
+            observed_mean_raw = ops.divide_scalar(ops.summation(x, (0,)), batch_size)
+            observed_mean = observed_mean_raw.reshape((1, self.dim)).broadcast_to(x.shape)
+            running_mean_raw = (1 - self.momentum) * self.running_mean + self.momentum * observed_mean_raw
+            # normalization_running_mean = running_mean_raw.reshape((1, self.dim)).broadcast_to(x.shape)
+            self.running_mean.data = running_mean_raw
+            
+            # calculate variance
+            centered = x - observed_mean
+            observed_var_raw = ops.divide_scalar(ops.summation(ops.power_scalar(centered, 2), (0,)), batch_size)
+            observed_var = observed_var_raw.reshape((1, self.dim)).broadcast_to(x.shape)
+            running_var_raw = (1 - self.momentum) * self.running_var + self.momentum * observed_var_raw
+            # normalization_running_var = running_var_raw.reshape((1, self.dim)).broadcast_to(x.shape)
+            self.running_var.data = running_var_raw
+
+            fraction_term = ops.divide(centered, ops.power_scalar(ops.add_scalar(observed_var, self.eps), 1/2))
+            return ops.add(ops.multiply(broadcast_weight, fraction_term), broadcast_bias)
+        else:
+            fraction_term = ops.divide(x - self.running_mean.reshape((1, self.dim)).broadcast_to(x.shape), 
+                                       ops.power_scalar(ops.add_scalar(self.running_var.reshape((1, self.dim)).broadcast_to(x.shape), self.eps), 1/2))
+            return ops.add(ops.multiply(broadcast_weight, fraction_term), broadcast_bias)
         ### END YOUR SOLUTION
 
 class BatchNorm2d(BatchNorm1d):
@@ -159,12 +205,24 @@ class LayerNorm1d(Module):
         self.dim = dim
         self.eps = eps
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.weight = Parameter(init.ones(dim, device=device, dtype=dtype))
+        self.bias = Parameter(init.zeros(dim, device=device, dtype=dtype))
         ### END YOUR SOLUTION
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        broadcast_weight = self.weight.reshape((1, *(self.weight.shape))).broadcast_to(x.shape)
+        broadcast_bias = self.bias.reshape((1, *(self.bias.shape))).broadcast_to(x.shape)
+
+        # calculate mean
+        desired_shape_after_sum = tuple([(axis if i !=1 else 1) for i, axis in enumerate(x.shape)])
+        empirical_mean = ops.divide_scalar(ops.summation(x, (1,)), self.dim).reshape(desired_shape_after_sum).broadcast_to(x.shape)
+        
+        # calculate variance
+        centered = x - empirical_mean
+        empirical_variance = ops.divide_scalar(ops.summation(ops.power_scalar(centered, 2), (1,)), self.dim).reshape(desired_shape_after_sum).broadcast_to(x.shape)
+        
+        return broadcast_weight * (centered / ops.power_scalar(ops.add_scalar(empirical_variance, self.eps), 1/2)) + broadcast_bias
         ### END YOUR SOLUTION
 
 
@@ -175,7 +233,12 @@ class Dropout(Module):
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if self.training is True:
+            dropout_mask = init.randb(*x.shape, p=(1 - self.p), device=x.device, dtype=x.dtype)
+            raw_kept = ops.multiply(x, dropout_mask)
+            return ops.divide_scalar(raw_kept, 1 - self.p)
+        else:
+            return x
         ### END YOUR SOLUTION
 
 
@@ -186,5 +249,5 @@ class Residual(Module):
 
     def forward(self, x: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return self.fn(x) + x
         ### END YOUR SOLUTION
