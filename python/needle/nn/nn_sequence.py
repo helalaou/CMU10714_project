@@ -426,7 +426,33 @@ class GRUCell(Module):
         """
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.input_size = input_size
+        self.hidden_size = hidden_size
+        self.device = device
+        self.dtype = dtype
+        self.sigmoid_activation = Sigmoid()
+
+        interval_bound = 1 / (hidden_size ** (1/2))
+        self.W_ih = Parameter(init.rand(
+                input_size, 3*hidden_size,
+                low=-interval_bound, high=interval_bound,
+                device=device, dtype=dtype
+            ))
+        self.W_hh = Parameter(init.rand(
+                hidden_size, 3*hidden_size,
+                low=-interval_bound, high=interval_bound,
+                device=device, dtype=dtype
+            ))
+        self.bias_ih = Parameter(init.rand(
+                3*hidden_size,
+                low=-interval_bound, high=interval_bound,
+                device=device, dtype=dtype
+            )) if bias else None
+        self.bias_hh = Parameter(init.rand(
+                3*hidden_size,
+                low=-interval_bound, high=interval_bound,
+                device=device, dtype=dtype
+            )) if bias else None
         ### END YOUR SOLUTION
 
     def forward(self, X, h=None):
@@ -445,7 +471,30 @@ class GRUCell(Module):
         the LSTM's four gates.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        # Setup
+        bs = X.shape[0]
+        h = h if (h is not None) else init.zeros(bs, self.hidden_size, device=X.device, dtype=X.dtype)
+        
+        # Pre-activation
+        pre_act_x = ops.matmul(X, self.W_ih)
+        pre_act_h = ops.matmul(h, self.W_hh)
+        if self.bias_ih is not None:
+            pre_act_x += self.bias_ih.reshape((1, 3*self.hidden_size)) \
+                .broadcast_to((bs, 3*self.hidden_size))
+        if self.bias_hh is not None:
+            pre_act_h += self.bias_hh.reshape((1, 3*self.hidden_size)). \
+                broadcast_to((bs, 3*self.hidden_size))
+        
+        # Gates (r, z, n) and activation
+        x_r, x_z, x_n = ops.split(pre_act_x.reshape((bs, 3, self.hidden_size)), 1)
+        h_r, h_z, h_n = ops.split(pre_act_h.reshape((bs, 3, self.hidden_size)), 1)
+        r = self.sigmoid_activation(x_r + h_r)
+        z = self.sigmoid_activation(x_z + h_z)
+        n = ops.tanh(x_n + r * h_n)   # all (bs, hidden_size)
+        
+        # Result
+        next_h = (init.ones(*z.shape, device=X.device, dtype=X.dtype) - z) * n + z * h
+        return next_h
         ### END YOUR SOLUTION
 
 
@@ -469,7 +518,21 @@ class GRU(Module):
         gru_cells[k].bias_hh: of shape (3*hidden_size,).
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.input_size = input_size
+        self.hidden_size = hidden_size
+        self.num_layers = num_layers
+        
+        gru_cells_as_list = []
+        for k in range(num_layers):
+            current_cell = GRUCell(
+                input_size=(input_size if k==0 else hidden_size),
+                hidden_size=hidden_size,
+                bias=bias,
+                device=device,
+                dtype=dtype
+            )
+            gru_cells_as_list.append(current_cell)
+        self.gru_cells = gru_cells_as_list
         ### END YOUR SOLUTION
 
     def forward(self, X, h0=None):
@@ -488,5 +551,22 @@ class GRU(Module):
         ops.stack the outputs back together.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        seq_len, bs, _ = X.shape
+        h0 = h0 if (h0 is not None) else init.zeros(self.num_layers, bs, self.hidden_size, device=X.device, dtype=X.dtype)
+
+        output_slices = list(ops.split(X, 0))  # timesteps
+        hidden_states_slices = list(ops.split(h0, 0))  # layers
+        layer = 0
+        while layer < self.num_layers:
+            timestep = 0
+            while timestep < len(output_slices):  # indexing vs GPU kernel?
+                hidden_states_slices[layer] = self.gru_cells[layer](
+                    X=output_slices[timestep], h=hidden_states_slices[layer]
+                )
+                output_slices[timestep] = hidden_states_slices[layer]
+                timestep += 1
+            layer += 1
+        h_n = ops.stack(hidden_states_slices, 0)
+        output = ops.stack(output_slices, 0)
+        return (output, h_n)
         ### END YOUR SOLUTION
