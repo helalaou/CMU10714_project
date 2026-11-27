@@ -73,6 +73,13 @@ class GraphConv(Module):
         in_features  - size of each input node feature
         out_features - size of each output node feature
         bias         - if False, the layer will not learn an additive bias
+        root_weight  - if True, add a separate linear map of each node's own
+                       features:  H' = H @ W_root + A @ H @ W + b.
+                       Plain GCN averages a node with its neighbors under one
+                       shared weight, which blurs the node's own signal. The
+                       extra term lets the layer weigh "self" and "neighbors"
+                       differently (the K = 1 Chebyshev form of Defferrard et
+                       al., 2016, also used by GraphSAGE). Default False.
 
     Variables
         weight - (in_features, out_features); init.kaiming_uniform with
@@ -83,7 +90,7 @@ class GraphConv(Module):
     """
 
     def __init__(self, in_features: int, out_features: int, bias: bool = True,
-                 device=None, dtype="float32"):
+                 device=None, dtype="float32", root_weight: bool = False):
         super().__init__()
         self.in_features = in_features
         self.out_features = out_features
@@ -93,6 +100,9 @@ class GraphConv(Module):
         self.bias = Parameter(init.kaiming_uniform(
             fan_in=out_features, fan_out=1, device=device, dtype=dtype
         ).reshape((out_features,))) if bias else None
+        self.root = Parameter(init.kaiming_uniform(
+            fan_in=in_features, fan_out=out_features, device=device, dtype=dtype
+        )) if root_weight else None
         ### END YOUR SOLUTION
 
     def forward(self, A, X: Tensor) -> Tensor:
@@ -116,15 +126,20 @@ class GraphConv(Module):
         if len(X.shape) == 2:
             out = propagate(A, ops.matmul(X, self.weight))
             out_shape = (X.shape[0], self.out_features)
+            if self.root is not None:
+                out = out + ops.matmul(X, self.root)
         else:
             # (N, T, F): the weight acts on the feature axis, the adjacency on the
             # node axis. Flatten time into the rows for the matmul, then into the
             # columns for the propagation, so one SpMM call covers every time step.
             N, T, _ = X.shape
-            XW = ops.matmul(X.reshape((N * T, self.in_features)), self.weight)
+            X_rows = X.reshape((N * T, self.in_features))
+            XW = ops.matmul(X_rows, self.weight)
             out = propagate(A, XW.reshape((N, T * self.out_features)))
             out_shape = (N, T, self.out_features)
             out = out.reshape(out_shape)
+            if self.root is not None:
+                out = out + ops.matmul(X_rows, self.root).reshape(out_shape)
         if self.bias is not None:
             bias_shape = (1,) * (len(out_shape) - 1) + (self.out_features,)
             out = out + self.bias.reshape(bias_shape).broadcast_to(out_shape)
@@ -207,11 +222,13 @@ class STEncoder(Module):
     """
 
     def __init__(self, in_features: int, hidden: int = 32, num_gru_layers: int = 1,
-                 dropout: float = 0.2, device=None, dtype="float32"):
+                 dropout: float = 0.2, device=None, dtype="float32",
+                 root_weight: bool = False):
         super().__init__()
         ### BEGIN YOUR SOLUTION
         self.hidden = hidden
-        self.conv = GraphConv(in_features, hidden, device=device, dtype=dtype)
+        self.conv = GraphConv(in_features, hidden, device=device, dtype=dtype,
+                              root_weight=root_weight)
         self.relu = ReLU()
         self.dropout = Dropout(dropout)
         self.gru = GRU(hidden, hidden, num_layers=num_gru_layers, device=device, dtype=dtype)
@@ -253,11 +270,12 @@ class SpeedSTGNN(Module):
 
     def __init__(self, in_features: int, hidden: int = 64, horizon: int = 12,
                  num_gru_layers: int = 1, dropout: float = 0.0,
-                 device=None, dtype="float32"):
+                 device=None, dtype="float32", root_weight: bool = False):
         super().__init__()
         ### BEGIN YOUR SOLUTION
         self.encoder = STEncoder(in_features, hidden=hidden, num_gru_layers=num_gru_layers,
-                                 dropout=dropout, device=device, dtype=dtype)
+                                 dropout=dropout, device=device, dtype=dtype,
+                                 root_weight=root_weight)
         self.head = Linear(hidden, horizon, device=device, dtype=dtype)
         ### END YOUR SOLUTION
 

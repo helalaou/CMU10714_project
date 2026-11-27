@@ -2,8 +2,9 @@
 
 Run from the repository root, after `make` and `python3 apps/prepare_metr_la.py`:
 
-    python3 apps/speed_forecast.py --graph sparse     # the model
-    python3 apps/speed_forecast.py --graph identity   # same model, graph removed
+    python3 apps/speed_forecast.py --graph sparse --conv gcn-root   # the model
+    python3 apps/speed_forecast.py --graph sparse --conv gcn        # plain GCN ablation
+    python3 apps/speed_forecast.py --graph identity --conv gcn      # graph removed
 
 Task: from the last hour of readings (12 steps of 5 minutes) at all 207
 sensors, predict the next hour (12 steps). We report mean absolute error in
@@ -20,9 +21,10 @@ Baselines:
   * historical average: the mean training speed of each sensor at the same
     weekday and time of day
   * last value: repeat the most recent reading
-  * identity graph (`--graph identity`): SpeedSTGNN with A = I, so each
-    sensor only sees its own history. It has the same parameter count, and
-    the gap to `--graph sparse` is what the graph contributes.
+  * identity graph (`--graph identity --conv gcn`): SpeedSTGNN with A = I, so
+    each sensor only sees its own history. The gap to `--graph sparse` is what
+    the graph contributes.
+  * plain GCN (`--conv gcn`): neighbors and self share one weight matrix.
 """
 
 import argparse
@@ -193,10 +195,11 @@ def train(args):
         graph["rows"], graph["cols"], graph["vals"], int(graph["n"]), args.batch_size, args.graph, device
     )
 
-    model = nn.SpeedSTGNN(2, hidden=args.hidden, horizon=HORIZON, device=device)
+    model = nn.SpeedSTGNN(2, hidden=args.hidden, horizon=HORIZON, device=device,
+                          root_weight=args.conv == "gcn-root")
     opt = ndl.optim.Adam(model.parameters(), lr=args.lr, weight_decay=args.weight_decay)
     n_params = int(sum(np.prod(p.shape) for p in model.parameters()))
-    print(f"graph={args.graph}  batched nodes={A.shape[0]}  parameters={n_params}", flush=True)
+    print(f"graph={args.graph}  conv={args.conv}  batched nodes={A.shape[0]}  parameters={n_params}", flush=True)
 
     history = []
     best_val, best_params = float("inf"), None
@@ -245,6 +248,7 @@ def train(args):
     usable = test_starts[: len(test_starts) // args.batch_size * args.batch_size]
     result = {
         "graph": args.graph,
+        "conv": args.conv,
         "config": vars(args),
         "parameters": n_params,
         "adjacency_nnz": getattr(A, "nnz", None),
@@ -254,7 +258,8 @@ def train(args):
         "test_windows": int(len(usable)),
     }
     os.makedirs(args.out, exist_ok=True)
-    path = os.path.join(args.out, f"metr_la_{args.graph}.json")
+    name = "identity" if args.graph == "identity" else f"{args.graph}_{args.conv.replace('-', '_')}"
+    path = os.path.join(args.out, f"metr_la_{name}.json")
     with open(path, "w") as handle:
         json.dump(result, handle, indent=2)
     print("test:", json.dumps(test), flush=True)
@@ -265,6 +270,8 @@ def train(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__.split("\n")[0])
     parser.add_argument("--graph", choices=["sparse", "dense", "identity"], default="sparse")
+    parser.add_argument("--conv", choices=["gcn", "gcn-root"], default="gcn-root",
+                        help="gcn: A H W.  gcn-root: H W_root + A H W (separate self weight)")
     parser.add_argument("--data", default="data")
     parser.add_argument("--out", default="results")
     parser.add_argument("--hidden", type=int, default=32)

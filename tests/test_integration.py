@@ -153,3 +153,19 @@ def test_crash_training_loop_runs_and_improves():
     assert len(history) >= 1 and {"train_loss", "deviance_all", "mae_all"} <= set(history[0])
     assert {"deviance_ksi", "precision@3", "capture@3", "precision@3_ksi", "capture@3_ksi"} <= set(after)
     assert after["deviance_all"] < before["deviance_all"]
+
+
+def test_graphconv_root_weight_adds_a_self_term():
+    n = 7
+    A_sparse, A_dense = sparse_and_dense(n)
+    X = np.random.default_rng(4).standard_normal((n, 3)).astype(np.float32)
+    layer = nn.GraphConv(3, 4, device=DEV, root_weight=True)
+    expected = (
+        X @ layer.root.numpy() + A_dense.numpy() @ X @ layer.weight.numpy() + layer.bias.numpy()
+    )
+    np.testing.assert_allclose(layer(A_sparse, constant(X)).numpy(), expected, rtol=1e-4, atol=1e-5)
+    # the 3D path must agree with the 2D path at every time step
+    X3 = np.stack([X, 2 * X], axis=1)
+    out3 = layer(A_sparse, constant(X3)).numpy()
+    np.testing.assert_allclose(out3[:, 0], expected, rtol=1e-4, atol=1e-5)
+    assert len(layer.parameters()) == 3
