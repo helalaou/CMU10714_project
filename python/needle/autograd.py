@@ -381,7 +381,13 @@ def compute_gradient_of_variables(output_tensor, out_grad):
     reverse_topo_order = list(reversed(find_topo_sort([output_tensor])))
 
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    for node in reverse_topo_order:
+        # every consumer of this node has already run, so its contributions are complete
+        node.grad = sum_node_list(node_to_output_grads_list[node])
+        if node.op is None:  # no inputs to propagate to
+            continue
+        for predecessor, partial_adjoint in zip(node.inputs, node.op.gradient_as_tuple(node.grad, node)):
+            node_to_output_grads_list.setdefault(predecessor, []).append(partial_adjoint)
     ### END YOUR SOLUTION
 
 
@@ -394,14 +400,23 @@ def find_topo_sort(node_list: List[Value]) -> List[Value]:
     sort.
     """
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    visited = set()
+    topo_order = []
+    for initial_node in node_list:
+        topo_sort_dfs(initial_node, visited, topo_order)
+    return topo_order
     ### END YOUR SOLUTION
 
 
 def topo_sort_dfs(node, visited, topo_order):
     """Post-order DFS"""
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    if node in visited:
+        return
+    visited.add(node)
+    for predecessor in node.inputs:
+        topo_sort_dfs(predecessor, visited, topo_order)
+    topo_order.append(node)  # after every input, so inputs always precede this node
     ### END YOUR SOLUTION
 
 

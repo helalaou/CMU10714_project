@@ -262,7 +262,26 @@ class NDArray:
         """
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if math.prod(list(self.shape)) != math.prod(list(new_shape)):
+            raise ValueError("Product of current shape should equal product of new shape")
+        elif not self.is_compact():
+            raise ValueError("Input matrix must be compact")
+        
+        calculated_strides = self.compact_strides(new_shape)
+        return self.as_strided(new_shape, calculated_strides).compact()
+
+        # Other notes
+        # Strides format: A[i, j] => Adata[ (i * A.strides[0]) + (j * A.strides[1]) ]
+        # So as an example, if we wanted for A_reshaped[i, j] to be the same as 
+        # A_current[i, j], with i being the row index and j being the col index,
+        # then A.strides[0] would be the length of a row (which is A.shape[1], 
+        # or the number of columns), and A.strides[1] would be just 1. 
+        # This corresponds to a row major data layout. 
+        # From slides:
+        # Slice: change the begin offset and shape
+        # Transpose: swap the strides
+        # Broadcast: insert a stride equals 0
+        
         ### END YOUR SOLUTION
 
     def permute(self, new_axes: tuple[int, ...]) -> "NDArray":
@@ -287,7 +306,14 @@ class NDArray:
         """
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        new_shape_as_list = []
+        new_strides_as_list = []
+        for i in range(self.ndim):
+            new_shape_as_list.append(self.shape[new_axes[i]])
+            new_strides_as_list.append(self.strides[new_axes[i]])
+        new_shape = tuple(new_shape_as_list)
+        new_strides = tuple(new_strides_as_list)
+        return self.as_strided(new_shape, new_strides).compact()
         ### END YOUR SOLUTION
 
     def broadcast_to(self, new_shape: tuple[int, ...]) -> "NDArray":
@@ -311,7 +337,16 @@ class NDArray:
         """
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        new_strides = []
+        for i in range(self.ndim):
+            if self.shape[i] != 1:
+                if new_shape[i] != self.shape[i]:
+                    raise AssertionError("new_shape[i] must equal old_shape[i] for all i where shape[i] != 1")
+                else:
+                    new_strides.append(self.strides[i])
+            else:  # old shape is 1 in this dimension; broadcast by inserting a stride equals 0
+                new_strides.append(0)
+        return self.as_strided(new_shape, tuple(new_strides)).compact()
         ### END YOUR SOLUTION]
 
     ### Get and set elements
@@ -378,7 +413,34 @@ class NDArray:
         assert len(slices) == self.ndim, "Need indexes equal to number of dimensions"
 
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        
+        # from hw3
+        # idxs = tuple(
+        #     s + self.shape[i] if isinstance(s, int) and s < 0 else s
+        #     for i, s in enumerate(idxs)
+        # )
+        
+        # Slice format: (start, stop, step)
+        # For strides, we know that there's no need to move in the memory when accessing
+        # info outside of the slices. We also know that we need to jump to the start of the
+        # slices before proceeding with the steps.
+        # We also remind ourselves that strides accounts for skipping whole rows/columns/etc.
+        # Lastly, we know that all the start together will bring us to a single starting point! 
+        # (likewise with all the stops taken together)
+        
+        new_offset = self._offset
+        new_shape = []
+        new_strides = []
+        for i in range(self.ndim):
+            current_slice = slices[i]
+            new_offset += current_slice.start * self.strides[i] # compute size of space to skip over
+            current_dim_length = (current_slice.stop - current_slice.start) // current_slice.step
+            if ((current_slice.stop - current_slice.start) % current_slice.step) != 0: # round up if there is a remainder
+                current_dim_length += 1
+            new_shape.append(current_dim_length)
+            new_strides.append(self.strides[i] * current_slice.step)
+        result = self.make(tuple(new_shape), tuple(new_strides), offset=new_offset, device=self.device, handle=self._handle)
+        return result
         ### END YOUR SOLUTION
 
     def __setitem__(self, idxs: int | slice | tuple[int | slice, ...], other: Union["NDArray", float]) -> None:
@@ -593,7 +655,16 @@ class NDArray:
         Note: compact() before returning.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if axes is None or len(axes) == 0:  # default is flip all
+            axes = tuple([axis for axis in range(len(self.shape))])
+        old_strides_as_list = list(self.strides)
+        new_strides_as_list = [(stride if axis not in axes else -stride) for axis, stride in enumerate(old_strides_as_list)]
+        offset_change = [(0 if axis not in axes else (self.shape[axis] - 1)) for axis in range(len(self.shape))]  # index of offset
+        new_offset = self._offset
+        for axis in range(len(self.shape)):
+            new_offset += (offset_change[axis] * old_strides_as_list[axis])
+        return self.make(self.shape, tuple(new_strides_as_list), offset=new_offset, device=self.device, handle=self._handle).compact()
+        # note that __getitem__ doesn't work as of now
         ### END YOUR SOLUTION
 
     def pad(self, axes: tuple[tuple[int, int], ...]) -> "NDArray":
@@ -603,7 +674,15 @@ class NDArray:
         axes = ( (0, 0), (1, 1), (0, 0)) pads the middle axis with a 0 on the left and right side.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        new_shape_as_list = []
+        start_offset_as_list = []
+        for i, axis_padding in enumerate(axes):
+            new_shape_as_list.append(self.shape[i] + axis_padding[0] + axis_padding[1])
+            start_offset_as_list.append(axes[i][0])  # left padding
+        padded_array = self.device.full(tuple(new_shape_as_list), 0, dtype=self.dtype)
+        slices_to_set = [slice(start_offset_as_list[axis], (self.shape[axis] + start_offset_as_list[axis])) for axis in range(len(self.shape))]
+        padded_array[*slices_to_set] = self  # set the items with original data
+        return padded_array.compact()
         ### END YOUR SOLUTION
 
 def array(a: Any, dtype: str = "float32", device: BackendDevice | None = None) -> NDArray:

@@ -1,0 +1,14 @@
+.DS_Store
+.ipynb_checkpoints/
+env/
+tests/__pycache__
+.idea/
+
+.venv_project/
+
+__pycache__
+*.egg-info
+*.so
+build/
+data/
+hw4.tar.gz
