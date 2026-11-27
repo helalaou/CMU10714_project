@@ -115,3 +115,33 @@ def reduce_max(a, out, reduce_size):
 
 def reduce_sum(a, out, reduce_size):
     out.array[:] = a.array[:].reshape(-1, reduce_size).sum(axis=1)
+
+
+### Sparse kernels (final project). Reference implementations of the C++ kernels in
+### src/ndarray_backend_cpu.cc, with identical signatures, so that SparseNDArray works
+### on either device and the two can be tested against each other.
+
+
+def spmm(indptr, indices, data, x, out, m, d):
+    """out = A @ X for a CSR matrix A (m x n) and a compact dense X (n x d)."""
+    dense = x.array.reshape(-1, d)
+    result = np.zeros((m, d), dtype=_datatype)
+    if len(data) > 0:
+        # one scaled row of X per stored entry, then a segmented sum per row of A
+        scaled = data[:, None] * dense[indices]
+        starts = indptr[:-1]
+        nonempty = starts < indptr[1:]
+        # reduceat misreads empty segments, so only non-empty rows are reduced
+        result[nonempty] = np.add.reduceat(scaled, starts[nonempty], axis=0)
+    out.array[:] = result.reshape(-1)
+
+
+def csr_transpose(indptr, indices, data, out_indptr, out_indices, out_data, m, n):
+    """Transpose an m x n CSR matrix into the preallocated n x m CSR output arrays."""
+    rows = np.repeat(np.arange(m, dtype=np.int32), np.diff(indptr))
+    # a stable sort on the column keeps rows ascending inside each output row
+    order = np.argsort(indices, kind="stable")
+    out_indices[:] = rows[order]
+    out_data[:] = data[order]
+    out_indptr[0] = 0
+    out_indptr[1:] = np.cumsum(np.bincount(indices, minlength=n))

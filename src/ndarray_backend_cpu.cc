@@ -4,7 +4,9 @@
 
 #include <cmath>
 #include <iostream>
+#include <cstdint>
 #include <stdexcept>
+#include <vector>
 
 namespace needle {
 namespace cpu {
@@ -443,6 +445,85 @@ void ReduceSum(const AlignedArray& a, AlignedArray* out, size_t reduce_size) {
   /// END SOLUTION
 }
 
+
+/**
+ * ---------------------------------------------------------------------------------------------
+ * Sparse kernels (final project).
+ *
+ * A sparse matrix A of shape m x n is stored in compressed sparse row (CSR) form:
+ *   - indptr  (int32, length m + 1): row i owns the entries indptr[i] .. indptr[i + 1] - 1
+ *   - indices (int32, length nnz):   column of each stored entry, ascending within a row
+ *   - data    (float32, length nnz): value of each stored entry
+ * The index arrays are integers, so they cannot live in an AlignedArray (which only holds
+ * scalar_t). They stay in NumPy buffers owned by the Python SparseNDArray object, and the
+ * bindings below read them without copying.
+ * ---------------------------------------------------------------------------------------------
+ */
+
+void SpMMKernel(const int32_t* __restrict__ indptr, const int32_t* __restrict__ indices,
+                const scalar_t* __restrict__ data, const scalar_t* __restrict__ x,
+                scalar_t* __restrict__ out, size_t m, size_t d) {
+  /**
+   * Sparse-dense matrix product: out = A * X.
+   *
+   * Args:
+   *   indptr, indices, data: CSR representation of A (m x n)
+   *   x: compact dense n x d matrix
+   *   out: compact dense m x d matrix to write to
+   *   m: rows of A / out
+   *   d: columns of x / out
+   *
+   * Cost is O(nnz * d) time and no extra memory, against O(m * n * d) for the dense product.
+   * Each stored entry A[i, c] adds a scaled copy of row c of X to row i of the output. Both
+   * rows are contiguous runs of d floats, so the inner loop vectorizes.
+   */
+  for (size_t i = 0; i < m; i++) {
+    scalar_t* out_row = out + i * d;
+    for (size_t j = 0; j < d; j++) out_row[j] = 0;
+    for (int32_t k = indptr[i]; k < indptr[i + 1]; k++) {
+      const scalar_t a_ic = data[k];
+      const scalar_t* x_row = x + (size_t)indices[k] * d;
+      for (size_t j = 0; j < d; j++) {
+        out_row[j] += a_ic * x_row[j];
+      }
+    }
+  }
+}
+
+void CSRTransposeKernel(const int32_t* indptr, const int32_t* indices, const scalar_t* data,
+                        int32_t* out_indptr, int32_t* out_indices, scalar_t* out_data,
+                        size_t m, size_t n) {
+  /**
+   * Transpose a CSR matrix: (indptr, indices, data) of shape m x n becomes
+   * (out_indptr, out_indices, out_data) of shape n x m.
+   *
+   * This is a counting sort on the column index, O(nnz + m + n). Rows are visited in ascending
+   * order, so the row indices inside every output row come out sorted as well.
+   *
+   * Args:
+   *   out_indptr: length n + 1
+   *   out_indices, out_data: length nnz
+   */
+  const size_t nnz = (size_t)indptr[m];
+
+  // 1. count the entries in each column; out_indptr[c + 1] holds the count of column c
+  for (size_t c = 0; c <= n; c++) out_indptr[c] = 0;
+  for (size_t k = 0; k < nnz; k++) out_indptr[indices[k] + 1]++;
+
+  // 2. prefix sum turns the counts into the start offset of each output row
+  for (size_t c = 0; c < n; c++) out_indptr[c + 1] += out_indptr[c];
+
+  // 3. scatter every entry to the next free slot of its column
+  std::vector<int32_t> next(out_indptr, out_indptr + n);
+  for (size_t i = 0; i < m; i++) {
+    for (int32_t k = indptr[i]; k < indptr[i + 1]; k++) {
+      const int32_t dest = next[indices[k]]++;
+      out_indices[dest] = (int32_t)i;
+      out_data[dest] = data[k];
+    }
+  }
+}
+
 }  // namespace cpu
 }  // namespace needle
 
@@ -503,4 +584,30 @@ PYBIND11_MODULE(ndarray_backend_cpu, m) {
 
   m.def("reduce_max", ReduceMax);
   m.def("reduce_sum", ReduceSum);
+
+  // ---- sparse kernels (final project) ----
+  // The CSR arrays arrive as NumPy buffers. c_style | forcecast guarantees a contiguous
+  // buffer of the right dtype; SparseNDArray already stores them that way, so no copy happens.
+  typedef py::array_t<int32_t, py::array::c_style | py::array::forcecast> IndexArray;
+  typedef py::array_t<scalar_t, py::array::c_style | py::array::forcecast> ValueArray;
+
+  m.def("spmm", [](IndexArray indptr, IndexArray indices, ValueArray data, const AlignedArray& x,
+                   AlignedArray* out, size_t m, size_t d) {
+    if ((size_t)indptr.size() != m + 1) throw std::invalid_argument("spmm: indptr must have m + 1 entries");
+    if (indices.size() != data.size()) throw std::invalid_argument("spmm: indices and data differ in length");
+    if (out->size != m * d) throw std::invalid_argument("spmm: output must hold m * d entries");
+    if (d != 0 && x.size % d != 0) throw std::invalid_argument("spmm: x is not an n x d matrix");
+    SpMMKernel(indptr.data(), indices.data(), data.data(), x.ptr, out->ptr, m, d);
+  });
+
+  m.def("csr_transpose", [](IndexArray indptr, IndexArray indices, ValueArray data,
+                            py::array_t<int32_t> out_indptr, py::array_t<int32_t> out_indices,
+                            py::array_t<scalar_t> out_data, size_t m, size_t n) {
+    if ((size_t)indptr.size() != m + 1) throw std::invalid_argument("csr_transpose: indptr must have m + 1 entries");
+    if ((size_t)out_indptr.size() != n + 1) throw std::invalid_argument("csr_transpose: out_indptr must have n + 1 entries");
+    if (out_indices.size() != indices.size() || out_data.size() != data.size())
+      throw std::invalid_argument("csr_transpose: output arrays must have nnz entries");
+    CSRTransposeKernel(indptr.data(), indices.data(), data.data(), out_indptr.mutable_data(),
+                       out_indices.mutable_data(), out_data.mutable_data(), m, n);
+  });
 }
