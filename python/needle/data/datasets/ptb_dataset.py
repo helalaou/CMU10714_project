@@ -25,7 +25,10 @@ class Dictionary(object):
         Returns the word's unique ID.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if word not in self.word2idx.keys():
+            self.word2idx[word] = len(self.word2idx)
+            self.idx2word.append(word)
+        return self.word2idx[word]
         ### END YOUR SOLUTION
 
     def __len__(self):
@@ -33,7 +36,7 @@ class Dictionary(object):
         Returns the number of unique words in the dictionary.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return len(self.word2idx)
         ### END YOUR SOLUTION
 
 
@@ -60,7 +63,18 @@ class Corpus(object):
         ids: List of ids
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        ids = []
+        with open(path, "r", encoding="utf-8") as file:
+            line_count = 0
+            for line in file:
+                if max_lines is not None and line_count >= max_lines:
+                    break
+                words = line.split() + ['<eos>']
+                for word in words:
+                    current_id = self.dictionary.add_word(word)
+                    ids.append(current_id)
+                line_count += 1
+        return ids
         ### END YOUR SOLUTION
 
 
@@ -81,7 +95,12 @@ def batchify(data, batch_size, device, dtype):
     Returns the data as a numpy array of shape (nbatch, batch_size).
     """
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    col_length = len(data) // batch_size
+    result = []
+    for col_i in range(batch_size):
+        col = data[(col_i * col_length):((col_i + 1) * col_length)]
+        result.append(col)
+    return np.array(result, dtype=dtype).T
     ### END YOUR SOLUTION
 
 
@@ -105,5 +124,11 @@ def get_batch(batches, i, bptt, device=None, dtype=None):
     target - Tensor of shape (bptt*bs,) with cached data as NDArray
     """
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    seq_len = min(bptt, (len(batches) - i - 1))
+    data_raw = batches[i:(i + seq_len)]
+    target_raw = batches[(i + 1):(i + seq_len + 1)]
+    target_raw = target_raw.reshape(-1)
+    data = Tensor(data_raw, device=device, dtype=dtype)
+    target = Tensor(target_raw, device=device, dtype=dtype)
+    return (data, target)
     ### END YOUR SOLUTION

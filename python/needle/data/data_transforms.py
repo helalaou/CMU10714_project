@@ -20,7 +20,10 @@ class RandomFlipHorizontal(Transform):
         """
         flip_img = np.random.rand() < self.p
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if flip_img:
+            return np.fliplr(img)
+        else:
+            return img
         ### END YOUR SOLUTION
 
 
@@ -38,5 +41,8 @@ class RandomCrop(Transform):
         """
         shift_x, shift_y = np.random.randint(low=-self.padding, high=self.padding+1, size=2)
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        height, width, channel = img.shape
+        padded_image = np.pad(img, ((self.padding, self.padding), (self.padding, self.padding), (0, 0)))  # pad only height and width
+        cropped_image = padded_image[(self.padding + shift_x):(self.padding + shift_x + height), (self.padding + shift_y):(self.padding + shift_y + width)]
+        return cropped_image
         ### END YOUR SOLUTION
