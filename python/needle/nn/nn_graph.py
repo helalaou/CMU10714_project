@@ -24,7 +24,7 @@ import needle.init as init
 from needle import ops
 from needle.autograd import Tensor
 
-from .nn_basic import Dropout, Linear, Module, Parameter, ReLU, Sequential
+from .nn_basic import Dropout, Linear, Module, Parameter, ReLU, Sequential, Residual
 from .nn_sequence import GRU, Sigmoid
 
 # ---------------------------------------------------------------------------
@@ -68,7 +68,16 @@ class GraphConv(Module):
         self.in_features = in_features
         self.out_features = out_features
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.weight = Parameter(init.kaiming_uniform(
+                fan_in=in_features, fan_out=out_features,
+                shape=(in_features, out_features),
+                device=device, dtype=dtype
+            ))
+        self.bias = Parameter(init.kaiming_uniform(
+                fan_in=out_features, fan_out=1,
+                shape=(out_features, 1),
+                device=device, dtype=dtype
+            ).reshape((self.out_features,))) if bias else None
         ### END YOUR SOLUTION
 
     def forward(self, A, X: Tensor) -> Tensor:
@@ -89,7 +98,20 @@ class GraphConv(Module):
           * Broadcast the bias the same way nn.Linear does.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if len(X.shape) == 3:  # handle batching / 3D
+            N, T, F = X.shape
+            weight_term = X.reshape((N*T, F)).matmul(self.weight).reshape((N, T*self.out_features))  # mix the features
+            out = spmm(A, weight_term).reshape((N, T, self.out_features)) # propagate and mix the nodes
+                # that is, each node's row becomes a weighted sum of its neighbors' rows
+        else:
+            weight_term = X.matmul(self.weight)
+            out = spmm(A, weight_term)
+        
+        if self.bias is not None:
+            out = out + self.bias.reshape(
+                (1,) * (len(out.shape) - 1) + (self.out_features,)
+            ).broadcast_to(out.shape)
+        return out
         ### END YOUR SOLUTION
 
 
@@ -106,12 +128,23 @@ class GCNBlock(Module):
                  device=None, dtype="float32"):
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.graph_conv_layer = GraphConv(  # where to put bias parameter?
+            in_features=in_features,
+            out_features=out_features,
+            device=device,
+            dtype=dtype
+        )
+        self.relu_layer = ReLU()
+        self.dropout_layer = Dropout(p=dropout)
+        self.residual = (in_features == out_features)
         ### END YOUR SOLUTION
 
     def forward(self, A, X: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        out = self.dropout(self.relu(self.conv(A, X)))
+        if self.residual:
+            out = out + X
+        return out
         ### END YOUR SOLUTION
 
 
