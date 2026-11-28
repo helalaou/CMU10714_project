@@ -3,8 +3,8 @@
     python3 apps/download_pgh.py                    # everything (~400 MB)
     python3 apps/download_pgh.py --only gtfs osm    # a subset
 
-Everything lands in data/raw/pgh/ (git-ignored); files already there are
-skipped. File lists come from the WPRDC (CKAN) API, so nothing is hard-coded.
+Everything lands in data/raw/pgh/ (git-ignored, except the committed osm/
+snapshot); files already there are skipped. File lists come from the WPRDC (CKAN) API, so nothing is hard-coded.
 
     crashes/<year>.csv         Allegheny County crash records (PennDOT), 2015-2025
     pogoh/trips_<yyyy-mm>.xlsx POGOH bike-share trips (service began May 2022)

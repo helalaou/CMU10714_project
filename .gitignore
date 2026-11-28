@@ -16,6 +16,10 @@ benchmarks/results/
 # figures are regenerated from the recorded results
 results/*.png
 
-# raw downloads (re-fetch with apps/download_pgh.py and apps/prepare_metr_la.py)
-data/raw/
+# raw downloads (re-fetch with apps/download_pgh.py and apps/prepare_metr_la.py),
+# except the OSM snapshot, which a re-download would not reproduce
+data/raw/*
+!data/raw/pgh/
+data/raw/pgh/*
+!data/raw/pgh/osm/
 data/metr-la-raw/
