@@ -1,6 +1,6 @@
 """Interactive map of test-period crash forecasts on the Pittsburgh street graph.
 
-    python3 apps/pgh_crash_map.py                  # -> results/pgh_crash_map.html
+    python3 apps/pgh_crash_map.py                  # -> pgh_crash_map.html
 
 Layers (toggle in the top-right control):
   * OSM sidewalks and the city boundary (context)
@@ -107,5 +107,5 @@ if __name__ == "__main__":
     p = argparse.ArgumentParser()
     p.add_argument("--run", default="sparse", help="results/pgh_crash_<run>.npz")
     p.add_argument("--k", type=int, default=50)
-    p.add_argument("--out", default="results/pgh_crash_map.html")
+    p.add_argument("--out", default="pgh_crash_map.html")
     main(p.parse_args())

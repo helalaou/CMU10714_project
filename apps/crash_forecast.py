@@ -1,7 +1,7 @@
 """Pedestrian crash forecasting on the sidewalk graph.
 
-Data contract (produced by the preprocessing pipeline; data/*.npz is not tracked in git)
----------------------------------------------------------------------------------------
+Data contract (produced by apps/prepare_pgh_crash.py from the downloads in data/raw/)
+-------------------------------------------------------------------------------------
 data/sidewalk_graph.npz      README graph format: rows, cols, vals (COO), n
 data/crash_panel.npz
     X_static  (N, F_s)        float32, raw (standardized below with TRAIN stats)
