@@ -1,9 +1,9 @@
-"""Tests for the model side (Tasks 5, 6, 8).  Run from the repo root:
+"""Tests for the GRU, graph layers, losses, and models.  Run from the repo root:
 
     python -m pytest -v tests/test_graph_model.py
 
-They pass against the dense spmm placeholder and must keep passing after
-Task 9 swaps in the real SpMM.
+Graph layers run on the sparse adjacency (SpMM) and are checked against
+dense NumPy references.
 """
 import sys
 
@@ -61,7 +61,7 @@ def test_hotspot_metrics():
     assert m["precision@2"] == 1.0 and m["capture@2"] == 1.0
 
 
-# --------------------------------------------------------------- Question 1: GRU
+# --------------------------------------------------------------- GRU
 def test_gru_cell_shapes():
     cell = nn.GRUCell(5, 7)
     h = cell(tensor(np.random.randn(4, 5).astype(np.float32)))
@@ -88,7 +88,7 @@ def test_gru_matches_torch():
     out.sum().backward()  # backward must run
 
 
-# --------------------------------------------------------------- Question 2: GraphConv
+# --------------------------------------------------------------- GraphConv
 @pytest.mark.parametrize("n,fin,fout", [(6, 4, 3), (10, 8, 8)])
 def test_graphconv_2d(n, fin, fout):
     r, c, v, _ = ring_graph(n)
@@ -126,7 +126,7 @@ def test_graphconv_backward_weight_grad():
     np.testing.assert_allclose(layer.weight.grad.numpy(), expected, atol=1e-4)
 
 
-# --------------------------------------------------------------- Question 3: encoders
+# --------------------------------------------------------------- encoders
 def test_static_encoder_shape():
     n = 9
     r, c, v, _ = ring_graph(n)
@@ -145,7 +145,7 @@ def test_st_encoder_shape():
     assert out.shape == (n, 8)
 
 
-# --------------------------------------------------------------- Question 4: losses
+# --------------------------------------------------------------- losses
 def test_poisson_nll():
     eta = np.random.randn(12).astype(np.float32)
     y = np.random.poisson(1.0, 12).astype(np.float32)
@@ -168,7 +168,7 @@ def test_negbin_nll_matches_scipy_up_to_constant():
     np.testing.assert_allclose(got, (full - const).mean(), rtol=1e-4)
 
 
-# --------------------------------------------------------------- Question 5: models
+# --------------------------------------------------------------- models
 def test_crash_stgnn_forward_backward():
     n, L, Fs, Fd = 10, 12, 6, 5
     r, c, v, _ = ring_graph(n)

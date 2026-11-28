@@ -1,4 +1,4 @@
-"""Graph and spatiotemporal modules (Task 6), plus count losses for the
+"""Graph and spatiotemporal modules, plus count losses for the
 pedestrian-crash application.
 
 Shape conventions used throughout this file
@@ -30,8 +30,6 @@ from .nn_sequence import GRU, Sigmoid
 # ---------------------------------------------------------------------------
 # Propagation: the README interface  spmm(A: SparseTensor, X: Tensor) -> Tensor,
 # with A of shape (n, n) and X of shape (n, d). The caller handles batching.
-# Task 9 (integration): the dense placeholder is gone and the real SpMM op is
-# imported directly.
 # ---------------------------------------------------------------------------
 from needle.ops.ops_sparse import SparseTensor, spmm
 
@@ -62,7 +60,7 @@ def masked_mean(values: Tensor, mask: Optional[Tensor] = None) -> Tensor:
 
 
 # ---------------------------------------------------------------------------
-# Question 2: GraphConv
+# Graph convolution
 # ---------------------------------------------------------------------------
 class GraphConv(Module):
     """GCN layer (Kipf & Welling, 2017):
@@ -94,7 +92,6 @@ class GraphConv(Module):
         super().__init__()
         self.in_features = in_features
         self.out_features = out_features
-        ### BEGIN YOUR SOLUTION
         self.weight = Parameter(init.kaiming_uniform(
             fan_in=in_features, fan_out=out_features, device=device, dtype=dtype))
         self.bias = Parameter(init.kaiming_uniform(
@@ -103,7 +100,6 @@ class GraphConv(Module):
         self.root = Parameter(init.kaiming_uniform(
             fan_in=in_features, fan_out=out_features, device=device, dtype=dtype
         )) if root_weight else None
-        ### END YOUR SOLUTION
 
     def forward(self, A, X: Tensor) -> Tensor:
         """
@@ -113,16 +109,14 @@ class GraphConv(Module):
         Returns:
             Tensor of shape (N, out_features) OR (N, T, out_features)
 
-        Hints:
-          * Do X @ W first, then propagate. The SpMM then costs
-            nnz(A) * out_features, and with out < in that is less work.
-          * spmm takes 2D X only ("the caller handles batching"). For 3D
-            input, reshape (N, T, F) -> (N*T, F) for the matmul and
-            (N, T*F) for spmm. Propagation only mixes the node axis, so one
-            spmm call handles every time step.
-          * Broadcast the bias the same way nn.Linear does.
+        Notes:
+          * X @ W is computed before propagation, so SpMM costs
+            nnz(A) * out_features, which is cheaper when out < in.
+          * spmm takes 2D X only. 3D input is reshaped (N, T, F) -> (N*T, F)
+            for the matmul and (N, T*F) for spmm. Propagation only mixes the
+            node axis, so one spmm call handles every time step.
+          * The bias is broadcast the same way as in nn.Linear.
         """
-        ### BEGIN YOUR SOLUTION
         if len(X.shape) == 2:
             out = propagate(A, ops.matmul(X, self.weight))
             out_shape = (X.shape[0], self.out_features)
@@ -144,7 +138,6 @@ class GraphConv(Module):
             bias_shape = (1,) * (len(out_shape) - 1) + (self.out_features,)
             out = out + self.bias.reshape(bias_shape).broadcast_to(out_shape)
         return out
-        ### END YOUR SOLUTION
 
 
 class GCNBlock(Module):
@@ -159,22 +152,18 @@ class GCNBlock(Module):
     def __init__(self, in_features: int, out_features: int, dropout: float = 0.2,
                  device=None, dtype="float32"):
         super().__init__()
-        ### BEGIN YOUR SOLUTION
         self.conv = GraphConv(in_features, out_features, device=device, dtype=dtype)
         self.relu = ReLU()
         self.dropout = Dropout(dropout)
         self.residual = in_features == out_features
-        ### END YOUR SOLUTION
 
     def forward(self, A, X: Tensor) -> Tensor:
-        ### BEGIN YOUR SOLUTION
         out = self.dropout(self.relu(self.conv(A, X)))
         return out + X if self.residual else out
-        ### END YOUR SOLUTION
 
 
 # ---------------------------------------------------------------------------
-# Question 3: encoders
+# Encoders
 # ---------------------------------------------------------------------------
 class StaticEncoder(Module):
     """Encodes slowly-changing infrastructure and context features.
@@ -189,27 +178,23 @@ class StaticEncoder(Module):
     def __init__(self, in_features: int, hidden: int = 32, num_layers: int = 2,
                  dropout: float = 0.2, device=None, dtype="float32"):
         super().__init__()
-        ### BEGIN YOUR SOLUTION
         self.input = Sequential(Linear(in_features, hidden, device=device, dtype=dtype), ReLU())
         self.blocks = [
             GCNBlock(hidden, hidden, dropout=dropout, device=device, dtype=dtype)
             for _ in range(num_layers)
         ]
-        ### END YOUR SOLUTION
 
     def forward(self, A, X_static: Tensor) -> Tensor:
         """X_static: (N, F_s) -> (N, hidden)"""
-        ### BEGIN YOUR SOLUTION
         H = self.input(X_static)
         for block in self.blocks:
             H = block(A, H)
         return H
-        ### END YOUR SOLUTION
 
 
 class STEncoder(Module):
     """T-GCN-style spatiotemporal encoder (Zhao et al., 2019). This is the
-    Task 6 "graph convolution, GRU over time" core, shared by the METR-LA
+    "graph convolution, GRU over time" core, shared by the METR-LA
     model and the crash model:
 
         Z_t = ReLU(GraphConv(F_d -> H_d)(A, X_dyn[t]))     for t = 1..L
@@ -225,40 +210,34 @@ class STEncoder(Module):
                  dropout: float = 0.2, device=None, dtype="float32",
                  root_weight: bool = False):
         super().__init__()
-        ### BEGIN YOUR SOLUTION
         self.hidden = hidden
         self.conv = GraphConv(in_features, hidden, device=device, dtype=dtype,
                               root_weight=root_weight)
         self.relu = ReLU()
         self.dropout = Dropout(dropout)
         self.gru = GRU(hidden, hidden, num_layers=num_gru_layers, device=device, dtype=dtype)
-        ### END YOUR SOLUTION
 
     def forward(self, A, X_dyn: Tensor) -> Tensor:
         """
         X_dyn: (L, N, F_d) -> (N, hidden)
 
-        Hints:
-          * GraphConv is node-major and GRU is time-major:
-            ops.transpose(X_dyn, (0, 1)) gives (N, L, F_d); conv; transpose
-            back to (L, N, H_d) for the GRU.
-          * Take the last layer of h_n with ops.split(h_n, 0)[-1].
+        GraphConv is node-major and the GRU is time-major, so the input is
+        transposed to (N, L, F_d) for the conv and back to (L, N, H_d) for
+        the GRU. The output is the last GRU layer's final hidden state.
         """
-        ### BEGIN YOUR SOLUTION
         # GraphConv is node-major (N, L, F); the GRU is time-major (L, N, H)
         # and treats the N nodes as its batch.
         Z = self.conv(A, ops.transpose(X_dyn, (0, 1)))            # (N, L, H)
         Z = self.dropout(self.relu(Z))
         _, h_n = self.gru(ops.transpose(Z, (0, 1)))               # (layers, N, H)
         return ops.split(h_n, 0)[-1]                              # (N, H)
-        ### END YOUR SOLUTION
 
 
 # ---------------------------------------------------------------------------
-# Question 5: models
+# Models
 # ---------------------------------------------------------------------------
 class SpeedSTGNN(Module):
-    """METR-LA benchmark model (Task 8): STEncoder plus a linear head that
+    """METR-LA benchmark model: STEncoder plus a linear head that
     predicts the next `horizon` speeds for every sensor.
 
         h   = STEncoder(A, X_dyn)                 (N, H_d)
@@ -272,17 +251,13 @@ class SpeedSTGNN(Module):
                  num_gru_layers: int = 1, dropout: float = 0.0,
                  device=None, dtype="float32", root_weight: bool = False):
         super().__init__()
-        ### BEGIN YOUR SOLUTION
         self.encoder = STEncoder(in_features, hidden=hidden, num_gru_layers=num_gru_layers,
                                  dropout=dropout, device=device, dtype=dtype,
                                  root_weight=root_weight)
         self.head = Linear(hidden, horizon, device=device, dtype=dtype)
-        ### END YOUR SOLUTION
 
     def forward(self, A, X_dyn: Tensor) -> Tensor:
-        ### BEGIN YOUR SOLUTION
         return self.head(self.encoder(A, X_dyn))
-        ### END YOUR SOLUTION
 
 
 class CrashSTGNN(Module):
@@ -328,7 +303,6 @@ class CrashSTGNN(Module):
                  init_ksi_logit: Optional[float] = None,
                  device=None, dtype="float32"):
         super().__init__()
-        ### BEGIN YOUR SOLUTION
         self.static_encoder = StaticEncoder(static_features, hidden=static_hidden,
                                             num_layers=static_layers, dropout=dropout,
                                             device=device, dtype=dtype)
@@ -352,7 +326,6 @@ class CrashSTGNN(Module):
         if init_ksi_logit is not None:
             self.s_head.bias = Parameter(
                 init.ones(1, device=device, dtype=dtype) * float(init_ksi_logit))
-        ### END YOUR SOLUTION
 
     def forward(self, A, X_static: Tensor, X_dyn: Tensor,
                 log_offset: Tensor) -> Tuple[Tensor, Tensor]:
@@ -361,13 +334,12 @@ class CrashSTGNN(Module):
             log_rate_all: Tensor (N,)
             log_rate_ksi: Tensor (N,)
 
-        Hints:
-          * needle has no concat op. Either ops.stack([h_s, h_d], 1) when
-            H_s == H_d and reshape to (N, H_s + H_d), or avoid concat with
-            Linear(h_s) + Linear(h_d) (mathematically the same layer).
-          * log_offset is data: build it with requires_grad=False.
+        Notes:
+          * needle has no concat op, so the fusion layer is written as
+            Linear(h_s) + Linear(h_d), which is mathematically the same as a
+            Linear on the concatenation.
+          * log_offset is data and is built with requires_grad=False.
         """
-        ### BEGIN YOUR SOLUTION
         N = X_static.shape[0]
         h_s = self.static_encoder(A, X_static)
         h_d = self.dynamic_encoder(A, X_dyn)
@@ -380,11 +352,10 @@ class CrashSTGNN(Module):
         # log sigmoid(s) = -log(1 + exp(-s)) <= 0, so lambda_ksi <= lambda_all
         log_rate_ksi = log_rate_all - ops.log(ops.exp(-s) + 1)
         return log_rate_all, log_rate_ksi
-        ### END YOUR SOLUTION
 
 
 # ---------------------------------------------------------------------------
-# Question 4: count likelihoods
+# Count likelihoods
 # ---------------------------------------------------------------------------
 class PoissonNLLLoss(Module):
     """Poisson negative log-likelihood with log-rate input:
@@ -398,9 +369,7 @@ class PoissonNLLLoss(Module):
     """
 
     def forward(self, log_rate: Tensor, y: Tensor, mask: Optional[Tensor] = None) -> Tensor:
-        ### BEGIN YOUR SOLUTION
         return masked_mean(ops.exp(log_rate) - y * log_rate, mask)
-        ### END YOUR SOLUTION
 
 
 class NegBinNLLLoss(Module):
@@ -420,8 +389,6 @@ class NegBinNLLLoss(Module):
         self.r = r
 
     def forward(self, log_rate: Tensor, y: Tensor, mask: Optional[Tensor] = None) -> Tensor:
-        ### BEGIN YOUR SOLUTION
         r = self.r
         nll = (y + r) * ops.log(ops.exp(log_rate) + r) - y * log_rate - r * np.log(r)
         return masked_mean(nll, mask)
-        ### END YOUR SOLUTION

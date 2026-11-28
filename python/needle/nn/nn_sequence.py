@@ -13,9 +13,7 @@ class Sigmoid(Module):
         super().__init__()
 
     def forward(self, x: Tensor) -> Tensor:
-        ### BEGIN YOUR SOLUTION
         return ops.power_scalar(ops.add_scalar(ops.exp(-x), 1), -1)
-        ### END YOUR SOLUTION
 
 class RNNCell(Module):
     def __init__(self, input_size, hidden_size, bias=True, nonlinearity='tanh', device=None, dtype="float32"):
@@ -37,7 +35,6 @@ class RNNCell(Module):
         Weights and biases are initialized from U(-sqrt(k), sqrt(k)) where k = 1/hidden_size
         """
         super().__init__()
-        ### BEGIN YOUR SOLUTION
         self.input_size = input_size
         self.hidden_size = hidden_size
         self.nonlinearity = nonlinearity
@@ -65,7 +62,6 @@ class RNNCell(Module):
                 low=-interval_bound, high=interval_bound,
                 device=device, dtype=dtype
             )) if bias else None
-        ### END YOUR SOLUTION
 
     def forward(self, X, h=None):
         """
@@ -78,7 +74,6 @@ class RNNCell(Module):
         h' of shape (bs, hidden_size): Tensor contianing the next hidden state
             for each element in the batch.
         """
-        ### BEGIN YOUR SOLUTION
         h = h if (h is not None) else init.zeros(X.shape[0], self.hidden_size, device=X.device, dtype=X.dtype)
         next_h = ops.matmul(X, self.W_ih) + ops.matmul(h, self.W_hh)
         if self.bias_ih is not None:
@@ -87,7 +82,6 @@ class RNNCell(Module):
             next_h += self.bias_hh.reshape((1, self.hidden_size)).broadcast_to(h.shape)
         next_h = ops.relu(next_h) if self.nonlinearity.lower() == "relu" else ops.tanh(next_h)  # apply the activation
         return next_h
-        ### END YOUR SOLUTION
 
 
 class RNN(Module):
@@ -114,7 +108,6 @@ class RNN(Module):
             of shape (hidden_size,).
         """
         super().__init__()
-        ### BEGIN YOUR SOLUTION
         self.input_size = input_size
         self.hidden_size = hidden_size
         self.num_layers = num_layers
@@ -131,7 +124,6 @@ class RNN(Module):
             )
             rnn_cells_as_list.append(current_cell)
         self.rnn_cells = rnn_cells_as_list
-        ### END YOUR SOLUTION
 
     def forward(self, X, h0=None):
         """
@@ -145,7 +137,6 @@ class RNN(Module):
             (h_t) from the last layer of the RNN, for each t.
         h_n of shape (num_layers, bs, hidden_size) containing the final hidden state for each element in the batch.
         """
-        ### BEGIN YOUR SOLUTION
         output_slices = list(ops.split(X, 0))  # Unpack X into timesteps
         h = h0 if (h0 is not None) else init.zeros(self.num_layers, X.shape[1], self.hidden_size, device=X.device, dtype=X.dtype)
         hidden_states_slices = list(ops.split(h, 0))  # Split into layers
@@ -162,7 +153,6 @@ class RNN(Module):
         hidden_states = ops.stack(hidden_states_slices, 0)
         output = ops.stack(output_slices, 0)
         return (output, hidden_states)
-        ### END YOUR SOLUTION
 
 
 class LSTMCell(Module):
@@ -184,7 +174,6 @@ class LSTMCell(Module):
         Weights and biases are initialized from U(-sqrt(k), sqrt(k)) where k = 1/hidden_size
         """
         super().__init__()
-        ### BEGIN YOUR SOLUTION
         self.input_size = input_size
         self.hidden_size = hidden_size
         self.device = device
@@ -212,7 +201,6 @@ class LSTMCell(Module):
                 low=-interval_bound, high=interval_bound,
                 device=device, dtype=dtype
             )) if bias else None
-        ### END YOUR SOLUTION
 
 
     def forward(self, X, h=None):
@@ -231,7 +219,6 @@ class LSTMCell(Module):
         c' of shape (bs, hidden_size): Tensor containing the next cell state for each
             element in the batch.
         """
-        ### BEGIN YOUR SOLUTION
         # Setup
         bs = X.shape[0]
         h = h if (h is not None) else (
@@ -263,7 +250,6 @@ class LSTMCell(Module):
         next_c = f * c0 + i * g
         next_h = o * ops.tanh(next_c)
         return (next_h, next_c)
-        ### END YOUR SOLUTION
 
 
 class LSTM(Module):
@@ -289,7 +275,6 @@ class LSTM(Module):
         lstm_cells[k].bias_hh: The learnable hidden-hidden bias of the k-th layer,
             of shape (4*hidden_size,).
         """
-        ### BEGIN YOUR SOLUTION
         self.input_size = input_size
         self.hidden_size = hidden_size
         self.num_layers = num_layers
@@ -305,7 +290,6 @@ class LSTM(Module):
             )
             lstm_cells_as_list.append(current_cell)
         self.lstm_cells = lstm_cells_as_list
-        ### END YOUR SOLUTION
 
     def forward(self, X, h=None):
         """
@@ -324,7 +308,6 @@ class LSTM(Module):
             h_n of shape (num_layers, bs, hidden_size) containing the final hidden state for each element in the batch.
             h_n of shape (num_layers, bs, hidden_size) containing the final hidden cell state for each element in the batch.
         """
-        ### BEGIN YOUR SOLUTION
         output_slices = list(ops.split(X, 0))  # Unpack X into timesteps
 
         bs = X.shape[1]
@@ -350,7 +333,6 @@ class LSTM(Module):
         hidden_cell_states = ops.stack(hidden_cell_states_slices, 0)
         output = ops.stack(output_slices, 0)
         return (output, (hidden_states, hidden_cell_states))
-        ### END YOUR SOLUTION
 
 class Embedding(Module):
     def __init__(self, num_embeddings, embedding_dim, device=None, dtype="float32"):
@@ -366,14 +348,12 @@ class Embedding(Module):
         weight - The learnable weights of shape (num_embeddings, embedding_dim)
             initialized from N(0, 1).
         """
-        ### BEGIN YOUR SOLUTION
         self.num_embeddings = num_embeddings
         self.embedding_dim = embedding_dim
         self.weight = Parameter(init.randn(
             num_embeddings, embedding_dim, 
             device=device, dtype=dtype
         ))
-        ### END YOUR SOLUTION
 
     def forward(self, x: Tensor) -> Tensor:
         """
@@ -385,17 +365,15 @@ class Embedding(Module):
         Output:
         output of shape (seq_len, bs, embedding_dim)
         """
-        ### BEGIN YOUR SOLUTION
         seq_len, bs = x.shape
         current_one_hot = init.one_hot(n=self.num_embeddings, i=x, device=x.device, dtype=x.dtype)
         current_embedding = ops.reshape(current_one_hot, (seq_len*bs, self.num_embeddings)) \
                             .matmul(self.weight) \
                             .reshape((seq_len, bs, self.embedding_dim))
         return current_embedding
-        ### END YOUR SOLUTION
 
 # ---------------------------------------------------------------------------
-# Task 5 / Question 1: GRU (appended for the final project)
+# GRU
 # ---------------------------------------------------------------------------
 class GRUCell(Module):
     def __init__(self, input_size, hidden_size, bias=True, device=None, dtype="float32"):
@@ -425,7 +403,6 @@ class GRUCell(Module):
         bias_hh into one bias as you could for the LSTM.
         """
         super().__init__()
-        ### BEGIN YOUR SOLUTION
         self.input_size = input_size
         self.hidden_size = hidden_size
         self.device = device
@@ -453,7 +430,6 @@ class GRUCell(Module):
                 low=-interval_bound, high=interval_bound,
                 device=device, dtype=dtype
             )) if bias else None
-        ### END YOUR SOLUTION
 
     def forward(self, X, h=None):
         """
@@ -470,7 +446,6 @@ class GRUCell(Module):
         reshape the 3*hidden_size axis into the three gates, as you did for
         the LSTM's four gates.
         """
-        ### BEGIN YOUR SOLUTION
         # Setup
         bs = X.shape[0]
         h = h if (h is not None) else init.zeros(bs, self.hidden_size, device=X.device, dtype=X.dtype)
@@ -495,7 +470,6 @@ class GRUCell(Module):
         # Result
         next_h = (init.ones(*z.shape, device=X.device, dtype=X.dtype) - z) * n + z * h
         return next_h
-        ### END YOUR SOLUTION
 
 
 class GRU(Module):
@@ -517,7 +491,6 @@ class GRU(Module):
         gru_cells[k].bias_ih: of shape (3*hidden_size,).
         gru_cells[k].bias_hh: of shape (3*hidden_size,).
         """
-        ### BEGIN YOUR SOLUTION
         self.input_size = input_size
         self.hidden_size = hidden_size
         self.num_layers = num_layers
@@ -533,7 +506,6 @@ class GRU(Module):
             )
             gru_cells_as_list.append(current_cell)
         self.gru_cells = gru_cells_as_list
-        ### END YOUR SOLUTION
 
     def forward(self, X, h0=None):
         """
@@ -550,7 +522,6 @@ class GRU(Module):
         Same structure as your RNN.forward: split X over time, loop layers,
         ops.stack the outputs back together.
         """
-        ### BEGIN YOUR SOLUTION
         seq_len, bs, _ = X.shape
         h0 = h0 if (h0 is not None) else init.zeros(self.num_layers, bs, self.hidden_size, device=X.device, dtype=X.dtype)
 
@@ -569,4 +540,3 @@ class GRU(Module):
         h_n = ops.stack(hidden_states_slices, 0)
         output = ops.stack(output_slices, 0)
         return (output, h_n)
-        ### END YOUR SOLUTION

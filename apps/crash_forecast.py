@@ -1,8 +1,7 @@
-"""Pedestrian crash forecasting on the sidewalk graph (Tasks 7-8, crash
-application).
+"""Pedestrian crash forecasting on the sidewalk graph.
 
-Data contract (produced by your Task 7 preprocessing; keep data/*.npz out of git)
--------------------------------------------------------------------------------
+Data contract (produced by the preprocessing pipeline; data/*.npz is not tracked in git)
+---------------------------------------------------------------------------------------
 data/sidewalk_graph.npz      README graph format: rows, cols, vals (COO), n
 data/crash_panel.npz
     X_static  (N, F_s)        float32, raw (standardized below with TRAIN stats)
@@ -25,12 +24,12 @@ import needle.nn as nn
 
 
 # ---------------------------------------------------------------------------
-# Provided utilities (no TODOs)
+# Utilities
 # ---------------------------------------------------------------------------
 def normalize_adjacency_coo(rows, cols, vals, n, add_self_loops=True):
     """A = D^{-1/2} (A_raw + I) D^{-1/2}, in and out as COO arrays, so the
     result can be fed to SparseNDArray.from_coo or densified for the
-    placeholder. Duplicate (row, col) entries are summed."""
+    dense path. Duplicate (row, col) entries are summed."""
     rows = np.asarray(rows, dtype=np.int64)
     cols = np.asarray(cols, dtype=np.int64)
     vals = np.asarray(vals, dtype=np.float64)
@@ -50,10 +49,10 @@ def normalize_adjacency_coo(rows, cols, vals, n, add_self_loops=True):
 
 
 def adjacency_for_model(rows, cols, vals, n, device=None):
-    """Returns what GraphConv expects as A: a SparseTensor (Task 3). The
+    """Returns what GraphConv expects as A: a SparseTensor. The
     dense branch only runs if the sparse module is missing."""
     try:
-        from needle.ops.ops_sparse import SparseTensor  # Task 3
+        from needle.ops.ops_sparse import SparseTensor
         return SparseTensor.from_coo(rows, cols, vals, (n, n), device=device)
     except ImportError:
         dense = np.zeros((n, n), dtype=np.float32)
@@ -113,13 +112,13 @@ def hotspot_metrics(y_sum, mu_sum, k):
 
 
 def historical_average_baseline(Y, train_targets, eval_targets, days):
-    """Baseline 1: per-node train-period mean daily rate x days."""
+    """Historical-average baseline: per-node train-period mean daily rate x days."""
     rate = Y[train_targets].sum(0) / days[train_targets].sum()        # (N, 2)
     return np.stack([rate * days[t] for t in eval_targets])          # (T_eval, N, 2)
 
 
 # ---------------------------------------------------------------------------
-# Question 5: training and evaluation
+# Training and evaluation
 # ---------------------------------------------------------------------------
 def train_epoch(model, opt, A, X_static, X_dyn, Y, days, mask, targets, lookback,
                 loss_fn, ksi_weight=1.0, device=None) -> float:
@@ -131,14 +130,10 @@ def train_epoch(model, opt, A, X_static, X_dyn, Y, days, mask, targets, lookback
 
     Returns the mean loss over steps.
 
-    Hints:
-      * model.train(); for each sample from windows(..., shuffle=True), wrap
-        the numpy arrays as ndl.Tensor(..., device=device, requires_grad=False).
-      * opt.reset_grad(); loss.backward(); opt.step()
-      * Call .detach() / .numpy() on the loss before accumulating, or the
-        graph of every step stays alive in memory.
+    Inputs from windows(..., shuffle=True) are wrapped as constant tensors
+    (requires_grad=False). The loss is converted to NumPy before it is
+    accumulated, so each step's graph can be freed.
     """
-    ### BEGIN YOUR SOLUTION
     model.train()
     constant = lambda array: ndl.Tensor(array, device=device, requires_grad=False)
     x_static = constant(X_static)
@@ -157,7 +152,6 @@ def train_epoch(model, opt, A, X_static, X_dyn, Y, days, mask, targets, lookback
         del loss, log_all, log_ksi
         gc.collect()
     return float(np.mean(losses))
-    ### END YOUR SOLUTION
 
 
 def evaluate(model, A, X_static, X_dyn, Y, days, mask, targets, lookback,
@@ -170,7 +164,6 @@ def evaluate(model, A, X_static, X_dyn, Y, days, mask, targets, lookback,
         precision@k, capture@k       (hotspot_metrics on counts summed over targets, all crashes)
         precision@k_ksi, capture@k_ksi
     """
-    ### BEGIN YOUR SOLUTION
     model.eval()
     constant = lambda array: ndl.Tensor(array, device=device, requires_grad=False)
     x_static = constant(X_static)
@@ -193,7 +186,6 @@ def evaluate(model, A, X_static, X_dyn, Y, days, mask, targets, lookback,
     metrics.update({f"{name}_ksi": value
                     for name, value in hotspot_metrics(y_sum[:, 1], mu_sum[:, 1], k).items()})
     return metrics
-    ### END YOUR SOLUTION
 
 
 def train(model, A, data, lookback=12, epochs=200, lr=1e-3, weight_decay=1e-4,
@@ -203,7 +195,6 @@ def train(model, A, data, lookback=12, epochs=200, lr=1e-3, weight_decay=1e-4,
     parameters (copy p.numpy() for p in model.parameters()) and restore them
     at the end. Return (model, history).
     """
-    ### BEGIN YOUR SOLUTION
     loss_fn = loss_fn if loss_fn is not None else nn.PoissonNLLLoss()
     train_targets, val_targets, _ = temporal_split(len(data["days"]), lookback)
     panel = (data["X_static"], data["X_dyn"], data["Y"], data["days"], data["mask"])
@@ -226,4 +217,3 @@ def train(model, A, data, lookback=12, epochs=200, lr=1e-3, weight_decay=1e-4,
     for p, saved in zip(model.parameters(), best_params):
         p.data = ndl.Tensor(saved, device=device, requires_grad=False)
     return model, history
-    ### END YOUR SOLUTION
