@@ -10,8 +10,8 @@ Shape conventions used throughout this file
                                  trips, calendar, lagged counts for crashes)
     H_*  hidden sizes
 
-    A          normalized adjacency (N, N): a SparseTensor once Task 3 merges,
-               a dense constant Tensor (requires_grad=False) until then
+    A          normalized adjacency (N, N): a SparseTensor (a dense constant
+               Tensor with requires_grad=False also works, see `propagate`)
     X_static   Tensor (N, F_s)
     X_dyn      Tensor (L, N, F_d)   <- time-major, like hw4 nn.LSTM / nn.GRU
     log_offset Tensor (N,)          <- log(#days in the target period)
@@ -28,17 +28,37 @@ from .nn_basic import Dropout, Linear, Module, Parameter, ReLU, Sequential
 from .nn_sequence import GRU, Sigmoid
 
 # ---------------------------------------------------------------------------
-# spmm: the README interface  spmm(A: SparseTensor, X: Tensor) -> Tensor,
+# Propagation: the README interface  spmm(A: SparseTensor, X: Tensor) -> Tensor,
 # with A of shape (n, n) and X of shape (n, d). The caller handles batching.
-# Until Task 3 merges, fall back to a dense placeholder with the same
-# signature. Integration (Task 9) is deleting the except branch.
+# Task 9 (integration): the dense placeholder is gone and the real SpMM op is
+# imported directly.
 # ---------------------------------------------------------------------------
-try:
-    from needle.ops.ops_sparse import spmm  # Hamza, Task 3
-except ImportError:
-    def spmm(A: Tensor, X: Tensor) -> Tensor:
-        """Dense placeholder. A is a constant (n, n) Tensor."""
-        return ops.matmul(A, X)
+from needle.ops.ops_sparse import SparseTensor, spmm
+
+
+def propagate(A, X: Tensor) -> Tensor:
+    """Return A @ X for a 2D X.
+
+    A is normally a SparseTensor and goes through SpMM. A dense constant
+    Tensor is also accepted and goes through MatMul. The dense path exists
+    for the sparse-versus-dense comparisons in the tests and the report; the
+    models never need it.
+    """
+    if isinstance(A, SparseTensor):
+        return spmm(A, X)
+    return ops.matmul(A, X)
+
+
+def masked_mean(values: Tensor, mask: Optional[Tensor] = None) -> Tensor:
+    """Mean of `values` over the entries where mask == 1 (all entries if None).
+
+    The mask is data, not a graph node, so its sum is taken in NumPy.
+    """
+    if mask is None:
+        count = float(np.prod(values.shape))
+        return values.sum() / count
+    count = max(float(mask.numpy().sum()), 1.0)
+    return (values * mask).sum() / count
 
 
 # ---------------------------------------------------------------------------
@@ -53,6 +73,13 @@ class GraphConv(Module):
         in_features  - size of each input node feature
         out_features - size of each output node feature
         bias         - if False, the layer will not learn an additive bias
+        root_weight  - if True, add a separate linear map of each node's own
+                       features:  H' = H @ W_root + A @ H @ W + b.
+                       Plain GCN averages a node with its neighbors under one
+                       shared weight, which blurs the node's own signal. The
+                       extra term lets the layer weigh "self" and "neighbors"
+                       differently (the K = 1 Chebyshev form of Defferrard et
+                       al., 2016, also used by GraphSAGE). Default False.
 
     Variables
         weight - (in_features, out_features); init.kaiming_uniform with
@@ -63,12 +90,19 @@ class GraphConv(Module):
     """
 
     def __init__(self, in_features: int, out_features: int, bias: bool = True,
-                 device=None, dtype="float32"):
+                 device=None, dtype="float32", root_weight: bool = False):
         super().__init__()
         self.in_features = in_features
         self.out_features = out_features
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.weight = Parameter(init.kaiming_uniform(
+            fan_in=in_features, fan_out=out_features, device=device, dtype=dtype))
+        self.bias = Parameter(init.kaiming_uniform(
+            fan_in=out_features, fan_out=1, device=device, dtype=dtype
+        ).reshape((out_features,))) if bias else None
+        self.root = Parameter(init.kaiming_uniform(
+            fan_in=in_features, fan_out=out_features, device=device, dtype=dtype
+        )) if root_weight else None
         ### END YOUR SOLUTION
 
     def forward(self, A, X: Tensor) -> Tensor:
@@ -89,7 +123,27 @@ class GraphConv(Module):
           * Broadcast the bias the same way nn.Linear does.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        if len(X.shape) == 2:
+            out = propagate(A, ops.matmul(X, self.weight))
+            out_shape = (X.shape[0], self.out_features)
+            if self.root is not None:
+                out = out + ops.matmul(X, self.root)
+        else:
+            # (N, T, F): the weight acts on the feature axis, the adjacency on the
+            # node axis. Flatten time into the rows for the matmul, then into the
+            # columns for the propagation, so one SpMM call covers every time step.
+            N, T, _ = X.shape
+            X_rows = X.reshape((N * T, self.in_features))
+            XW = ops.matmul(X_rows, self.weight)
+            out = propagate(A, XW.reshape((N, T * self.out_features)))
+            out_shape = (N, T, self.out_features)
+            out = out.reshape(out_shape)
+            if self.root is not None:
+                out = out + ops.matmul(X_rows, self.root).reshape(out_shape)
+        if self.bias is not None:
+            bias_shape = (1,) * (len(out_shape) - 1) + (self.out_features,)
+            out = out + self.bias.reshape(bias_shape).broadcast_to(out_shape)
+        return out
         ### END YOUR SOLUTION
 
 
@@ -106,12 +160,16 @@ class GCNBlock(Module):
                  device=None, dtype="float32"):
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.conv = GraphConv(in_features, out_features, device=device, dtype=dtype)
+        self.relu = ReLU()
+        self.dropout = Dropout(dropout)
+        self.residual = in_features == out_features
         ### END YOUR SOLUTION
 
     def forward(self, A, X: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        out = self.dropout(self.relu(self.conv(A, X)))
+        return out + X if self.residual else out
         ### END YOUR SOLUTION
 
 
@@ -132,13 +190,20 @@ class StaticEncoder(Module):
                  dropout: float = 0.2, device=None, dtype="float32"):
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.input = Sequential(Linear(in_features, hidden, device=device, dtype=dtype), ReLU())
+        self.blocks = [
+            GCNBlock(hidden, hidden, dropout=dropout, device=device, dtype=dtype)
+            for _ in range(num_layers)
+        ]
         ### END YOUR SOLUTION
 
     def forward(self, A, X_static: Tensor) -> Tensor:
         """X_static: (N, F_s) -> (N, hidden)"""
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        H = self.input(X_static)
+        for block in self.blocks:
+            H = block(A, H)
+        return H
         ### END YOUR SOLUTION
 
 
@@ -157,10 +222,16 @@ class STEncoder(Module):
     """
 
     def __init__(self, in_features: int, hidden: int = 32, num_gru_layers: int = 1,
-                 dropout: float = 0.2, device=None, dtype="float32"):
+                 dropout: float = 0.2, device=None, dtype="float32",
+                 root_weight: bool = False):
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.hidden = hidden
+        self.conv = GraphConv(in_features, hidden, device=device, dtype=dtype,
+                              root_weight=root_weight)
+        self.relu = ReLU()
+        self.dropout = Dropout(dropout)
+        self.gru = GRU(hidden, hidden, num_layers=num_gru_layers, device=device, dtype=dtype)
         ### END YOUR SOLUTION
 
     def forward(self, A, X_dyn: Tensor) -> Tensor:
@@ -174,7 +245,12 @@ class STEncoder(Module):
           * Take the last layer of h_n with ops.split(h_n, 0)[-1].
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        # GraphConv is node-major (N, L, F); the GRU is time-major (L, N, H)
+        # and treats the N nodes as its batch.
+        Z = self.conv(A, ops.transpose(X_dyn, (0, 1)))            # (N, L, H)
+        Z = self.dropout(self.relu(Z))
+        _, h_n = self.gru(ops.transpose(Z, (0, 1)))               # (layers, N, H)
+        return ops.split(h_n, 0)[-1]                              # (N, H)
         ### END YOUR SOLUTION
 
 
@@ -194,15 +270,18 @@ class SpeedSTGNN(Module):
 
     def __init__(self, in_features: int, hidden: int = 64, horizon: int = 12,
                  num_gru_layers: int = 1, dropout: float = 0.0,
-                 device=None, dtype="float32"):
+                 device=None, dtype="float32", root_weight: bool = False):
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.encoder = STEncoder(in_features, hidden=hidden, num_gru_layers=num_gru_layers,
+                                 dropout=dropout, device=device, dtype=dtype,
+                                 root_weight=root_weight)
+        self.head = Linear(hidden, horizon, device=device, dtype=dtype)
         ### END YOUR SOLUTION
 
     def forward(self, A, X_dyn: Tensor) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return self.head(self.encoder(A, X_dyn))
         ### END YOUR SOLUTION
 
 
@@ -250,7 +329,29 @@ class CrashSTGNN(Module):
                  device=None, dtype="float32"):
         super().__init__()
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        self.static_encoder = StaticEncoder(static_features, hidden=static_hidden,
+                                            num_layers=static_layers, dropout=dropout,
+                                            device=device, dtype=dtype)
+        self.dynamic_encoder = STEncoder(dynamic_features, hidden=dynamic_hidden,
+                                         dropout=dropout, device=device, dtype=dtype)
+        # Linear(concat[h_s, h_d]) written as Linear(h_s) + Linear(h_d): the same
+        # layer, without needing a concat op. One bias is enough for the sum.
+        self.fuse_static = Linear(static_hidden, hidden, device=device, dtype=dtype)
+        self.fuse_dynamic = Linear(dynamic_hidden, hidden, bias=False, device=device, dtype=dtype)
+        self.relu = ReLU()
+        self.fusion_blocks = [
+            GCNBlock(hidden, hidden, dropout=dropout, device=device, dtype=dtype)
+            for _ in range(fusion_layers)
+        ]
+        self.eta_head = Linear(hidden, 1, device=device, dtype=dtype)
+        self.s_head = Linear(hidden, 1, device=device, dtype=dtype)
+        # Start both heads at the training base rates (see the class docstring).
+        if init_log_rate is not None:
+            self.eta_head.bias = Parameter(
+                init.ones(1, device=device, dtype=dtype) * float(init_log_rate))
+        if init_ksi_logit is not None:
+            self.s_head.bias = Parameter(
+                init.ones(1, device=device, dtype=dtype) * float(init_ksi_logit))
         ### END YOUR SOLUTION
 
     def forward(self, A, X_static: Tensor, X_dyn: Tensor,
@@ -267,7 +368,18 @@ class CrashSTGNN(Module):
           * log_offset is data: build it with requires_grad=False.
         """
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        N = X_static.shape[0]
+        h_s = self.static_encoder(A, X_static)
+        h_d = self.dynamic_encoder(A, X_dyn)
+        h = self.relu(self.fuse_static(h_s) + self.fuse_dynamic(h_d))
+        for block in self.fusion_blocks:
+            h = block(A, h)
+        eta = self.eta_head(h).reshape((N,))
+        s = self.s_head(h).reshape((N,))
+        log_rate_all = eta + log_offset
+        # log sigmoid(s) = -log(1 + exp(-s)) <= 0, so lambda_ksi <= lambda_all
+        log_rate_ksi = log_rate_all - ops.log(ops.exp(-s) + 1)
+        return log_rate_all, log_rate_ksi
         ### END YOUR SOLUTION
 
 
@@ -287,7 +399,7 @@ class PoissonNLLLoss(Module):
 
     def forward(self, log_rate: Tensor, y: Tensor, mask: Optional[Tensor] = None) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        return masked_mean(ops.exp(log_rate) - y * log_rate, mask)
         ### END YOUR SOLUTION
 
 
@@ -309,5 +421,7 @@ class NegBinNLLLoss(Module):
 
     def forward(self, log_rate: Tensor, y: Tensor, mask: Optional[Tensor] = None) -> Tensor:
         ### BEGIN YOUR SOLUTION
-        raise NotImplementedError()
+        r = self.r
+        nll = (y + r) * ops.log(ops.exp(log_rate) + r) - y * log_rate - r * np.log(r)
+        return masked_mean(nll, mask)
         ### END YOUR SOLUTION

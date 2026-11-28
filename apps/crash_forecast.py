@@ -13,6 +13,7 @@ data/crash_panel.npz
     mask      (T, N)          {0,1}, 1 where the node is observed that period
     periods   (T,)            str, e.g. "2019-01"
 """
+import gc
 import sys
 from typing import Dict, Iterator, Tuple
 
@@ -49,9 +50,8 @@ def normalize_adjacency_coo(rows, cols, vals, n, add_self_loops=True):
 
 
 def adjacency_for_model(rows, cols, vals, n, device=None):
-    """Returns whatever GraphConv expects as A: a SparseTensor once Task 3
-    merges, else a dense constant Tensor for the placeholder spmm.
-    Adjust the import/constructor to Hamza's final Task 3 API."""
+    """Returns what GraphConv expects as A: a SparseTensor (Task 3). The
+    dense branch only runs if the sparse module is missing."""
     try:
         from needle.ops.ops_sparse import SparseTensor  # Task 3
         return SparseTensor.from_coo(rows, cols, vals, (n, n), device=device)
@@ -119,7 +119,7 @@ def historical_average_baseline(Y, train_targets, eval_targets, days):
 
 
 # ---------------------------------------------------------------------------
-# Question 5: training and evaluation (TODO)
+# Question 5: training and evaluation
 # ---------------------------------------------------------------------------
 def train_epoch(model, opt, A, X_static, X_dyn, Y, days, mask, targets, lookback,
                 loss_fn, ksi_weight=1.0, device=None) -> float:
@@ -139,7 +139,24 @@ def train_epoch(model, opt, A, X_static, X_dyn, Y, days, mask, targets, lookback
         graph of every step stays alive in memory.
     """
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    model.train()
+    constant = lambda array: ndl.Tensor(array, device=device, requires_grad=False)
+    x_static = constant(X_static)
+    losses = []
+    for x_dyn, y, log_offset, m in windows(X_dyn, Y, days, mask, targets, lookback, shuffle=True):
+        log_all, log_ksi = model(A, x_static, constant(x_dyn), constant(log_offset))
+        m = constant(m)
+        loss = (loss_fn(log_all, constant(y[:, 0]), m)
+                + ksi_weight * loss_fn(log_ksi, constant(y[:, 1]), m))
+        opt.reset_grad()
+        loss.backward()
+        opt.step()
+        losses.append(float(loss.numpy()))
+        # backward() leaves node <-> gradient reference cycles that hold the
+        # step's arrays; collect them so memory does not grow across steps
+        del loss, log_all, log_ksi
+        gc.collect()
+    return float(np.mean(losses))
     ### END YOUR SOLUTION
 
 
@@ -154,7 +171,28 @@ def evaluate(model, A, X_static, X_dyn, Y, days, mask, targets, lookback,
         precision@k_ksi, capture@k_ksi
     """
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    model.eval()
+    constant = lambda array: ndl.Tensor(array, device=device, requires_grad=False)
+    x_static = constant(X_static)
+    ys, mus, ms = [], [], []
+    for x_dyn, y, log_offset, m in windows(X_dyn, Y, days, mask, targets, lookback):
+        log_all, log_ksi = model(A, x_static, constant(x_dyn), constant(log_offset))
+        mus.append(np.exp(np.stack([log_all.numpy(), log_ksi.numpy()], axis=-1)))
+        ys.append(y)
+        ms.append(m)
+    y, mu, m = np.stack(ys), np.stack(mus), np.stack(ms)        # (T_eval, N, 2), ..., (T_eval, N)
+    seen = m > 0
+    metrics = {
+        "deviance_all": poisson_deviance(y[..., 0][seen], mu[..., 0][seen]),
+        "deviance_ksi": poisson_deviance(y[..., 1][seen], mu[..., 1][seen]),
+        "mae_all": float(np.abs(y[..., 0][seen] - mu[..., 0][seen]).mean()),
+    }
+    # hotspots: rank nodes by predicted count summed over the evaluation horizon
+    y_sum, mu_sum = (y * m[..., None]).sum(0), (mu * m[..., None]).sum(0)
+    metrics.update(hotspot_metrics(y_sum[:, 0], mu_sum[:, 0], k))
+    metrics.update({f"{name}_ksi": value
+                    for name, value in hotspot_metrics(y_sum[:, 1], mu_sum[:, 1], k).items()})
+    return metrics
     ### END YOUR SOLUTION
 
 
@@ -166,5 +204,26 @@ def train(model, A, data, lookback=12, epochs=200, lr=1e-3, weight_decay=1e-4,
     at the end. Return (model, history).
     """
     ### BEGIN YOUR SOLUTION
-    raise NotImplementedError()
+    loss_fn = loss_fn if loss_fn is not None else nn.PoissonNLLLoss()
+    train_targets, val_targets, _ = temporal_split(len(data["days"]), lookback)
+    panel = (data["X_static"], data["X_dyn"], data["Y"], data["days"], data["mask"])
+    opt = ndl.optim.Adam(model.parameters(), lr=lr, weight_decay=weight_decay)
+
+    history, best_deviance, best_params, stale = [], float("inf"), None, 0
+    for epoch in range(1, epochs + 1):
+        train_loss = train_epoch(model, opt, A, *panel, train_targets, lookback, loss_fn, device=device)
+        val = evaluate(model, A, *panel, val_targets, lookback, device=device)
+        history.append({"epoch": epoch, "train_loss": train_loss, **val})
+        if val["deviance_all"] < best_deviance:
+            best_deviance, stale = val["deviance_all"], 0
+            best_params = [p.numpy().copy() for p in model.parameters()]
+        else:
+            stale += 1
+            if stale >= patience:
+                break
+
+    # restore the best epoch's weights
+    for p, saved in zip(model.parameters(), best_params):
+        p.data = ndl.Tensor(saved, device=device, requires_grad=False)
+    return model, history
     ### END YOUR SOLUTION

@@ -77,9 +77,20 @@ Every framework change lands with tests in `tests/test_sparse.py`, and we run `p
 
 ```
 make                                      # compile the C++ backend (needs cmake and pybind11)
-python3 -m pytest tests/test_sparse.py    # storage, SpMM and gradient tests on both CPU devices
+python3 -m pytest tests/test_sparse.py tests/test_graph_model.py tests/test_integration.py
 python3 benchmarks/bench_spmm.py          # sparse vs dense scaling; writes benchmarks/results/
 ```
+
+## Train the METR-LA model
+
+```
+python3 apps/prepare_metr_la.py                                   # download and preprocess (about 70 MB)
+python3 apps/speed_forecast.py --graph sparse --conv gcn-root     # the model
+python3 apps/speed_forecast.py --graph identity --conv gcn        # same model with the graph removed
+python3 apps/report_figures.py                                    # accuracy table and validation curves
+```
+
+Each training run takes about 20 minutes on one CPU core and writes a JSON file to `results/`. The runs we recorded are committed there, and `report.ipynb` reads them.
 
 ## Repository structure
 
@@ -87,9 +98,16 @@ python3 benchmarks/bench_spmm.py          # sparse vs dense scaling; writes benc
 python/needle/backend_ndarray/sparse_ndarray.py   Sparse storage (Task 1)
 src/ndarray_backend_cpu.cc                        CPU kernels: SpMM, CSR transpose (Task 2)
 python/needle/ops/ops_sparse.py                   SpMM op and SparseTensor wrapper (Task 3)
-python/needle/nn/nn_graph.py                      GraphConv and model (Task 6)
-tests/test_sparse.py                              Equivalence and gradient tests (Task 4)
+python/needle/nn/nn_graph.py                      GraphConv, encoders, models, count losses (Task 6)
+python/needle/nn/nn_sequence.py                   GRU (Task 5)
+tests/test_sparse.py                              Storage, SpMM and gradient tests (Task 4)
+tests/test_graph_model.py                         Model tests (Tasks 5, 6, 8)
+tests/test_integration.py                         Models on the real SpMM op (Task 9)
 benchmarks/bench_spmm.py                          Runtime and memory scaling (Task 4)
-data/prepare_graph.py                             Preprocessing (Task 7)
-apps/                                             Training and report notebook (Tasks 8, 11)
+apps/prepare_metr_la.py                           METR-LA preprocessing (Task 7)
+apps/speed_forecast.py                            METR-LA training and baselines (Task 8)
+apps/crash_forecast.py                            Crash model training and evaluation (Task 8)
+apps/report_figures.py                            Result table and figures
+results/                                          Recorded benchmark and training results
+report.ipynb                                      Final report (Task 11)
 ```

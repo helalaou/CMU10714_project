@@ -15,3 +15,7 @@ hw4.tar.gz
 # generated benchmark output
 benchmarks/results/
 .pytest_cache/
+
+# figures are regenerated from the recorded results
+results/*.png
+logs/

@@ -1,0 +1,15 @@
+{
+  "batch_size": 16,
+  "hidden": 32,
+  "sparse": {
+    "seconds_per_step": 0.7262107750002542,
+    "adjacency_bytes": 298820,
+    "nodes": 3312
+  },
+  "dense": {
+    "seconds_per_step": 2.2476434959999096,
+    "adjacency_bytes": 43877376,
+    "nodes": 3312
+  },
+  "speedup": 3.095029120160222
+}
