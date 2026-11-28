@@ -92,4 +92,25 @@ ax.set_xlabel("share of test crashes at top-100 predicted intersections")
 fig.suptitle("Hotspot ranking, 2024Q3–2025Q4 (181 crashes)", x=0.02, ha="left", fontweight="bold", fontsize=14)
 grid(ax, "x")
 save(fig, "fig4_hotspots.png")
+# 6. slope, approach geometry and network position (adjusted rate ratios)
+tp = json.load(open("results/pgh_topology_tests.json"))["association"]
+labels = {"log_betweenness": "Betweenness (through-routes)", "closeness": "Closeness",
+          "crossing_length_m": "Crosswalk length", "min_leg_angle": "Smallest angle between streets",
+          "mean_leg_length_m": "Block length", "crossing_skew": "Crosswalk skew from 90°",
+          "terrain_slope": "Terrain slope", "max_approach_grade": "Steepest approach grade",
+          "downhill_approach": "Downhill approach grade"}
+rows = sorted(((labels[k], tp[k]["adjusted"]) for k in labels), key=lambda t: t[1]["rr"])
+fig, ax = plt.subplots(figsize=(8, 4.5))
+for i, (lab, v) in enumerate(rows):
+    c = BLUE if v["p"] < 0.05 / len(rows) else MUTED
+    ax.plot([v["lo"], v["hi"]], [i, i], color=c, lw=2.5, solid_capstyle="round"); ax.plot(v["rr"], i, "o", color=c, ms=8)
+ax.axvline(1, color=INK, lw=1, alpha=0.4)
+ax.set_yticks(range(len(rows)), [r[0] for r in rows]); ax.set_xscale("log")
+ax.set_xticks([0.7, 0.85, 1, 1.25, 1.5, 1.8], ["0.7", "0.85", "1", "1.25", "1.5", "1.8"]); ax.minorticks_off()
+ax.set_xlabel("adjusted crash rate ratio per SD (95% CI)\n"
+              "gray = not significant after Bonferroni")
+fig.suptitle("Slope and approach angle don't raise risk; through-routes do", x=0.02, ha="left",
+             fontweight="bold", fontsize=14)
+grid(ax, "x")
+save(fig, "fig6_topology.png")
 print("wrote", sorted(f for f in os.listdir(OUT) if f.endswith(".png")))

@@ -14,11 +14,14 @@ skipped. File lists come from the WPRDC (CKAN) API, so nothing is hard-coded.
     osm/city.geojson           City of Pittsburgh boundary
     osm/drive.graphml          OSM drivable street network (intersections = nodes)
     osm/pedestrian.geojson     OSM sidewalks, crossings, traffic signals
+    dem/pgh_dem_5m.npz         USGS 3DEP bare-earth elevation, 5 m, UTM 17N (needs osm first)
 """
 import argparse
 import json
 import os
 import re
+import time
+import urllib.error
 import urllib.request
 from datetime import datetime
 
@@ -94,7 +97,35 @@ def osm():
         f[keep].to_file(f"{out}/pedestrian.geojson")
 
 
-SOURCES = {"crashes": crashes, "pogoh": pogoh, "gtfs": gtfs, "osm": osm}
+def dem(res=5.0):
+    """City bounding box + 200 m from the 3DEP ImageServer, as 2x2 tiles (one request is too large)."""
+    import geopandas as gpd
+    import numpy as np
+    import tifffile
+    from urllib.parse import urlencode
+    url = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?"
+    b = gpd.read_file(f"{RAW}/osm/city.geojson").to_crs(32617).total_bounds
+    x0, y0 = np.floor(b[:2] / 10) * 10 - 200
+    x1, y1 = np.ceil(b[2:] / 10) * 10 + 200
+    xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
+    rows = []
+    for r, (ya, yb) in enumerate(((ym, y1), (y0, ym))):  # top row first
+        tiles = []
+        for c, (xa, xb) in enumerate(((x0, xm), (xm, x1))):
+            q = {"bbox": f"{xa},{ya},{xb},{yb}", "bboxSR": 32617, "imageSR": 32617, "format": "tiff",
+                 "size": f"{round((xb - xa) / res)},{round((yb - ya) / res)}", "pixelType": "F32",
+                 "interpolation": "RSP_BilinearInterpolation", "f": "image"}
+            for attempt in range(5):  # the ImageServer returns occasional 5xx
+                try:
+                    fetch(url + urlencode(q), f"{RAW}/dem/tile_{r}{c}.tif"); break
+                except urllib.error.HTTPError as e:
+                    print("retrying after", e); time.sleep(10 * (attempt + 1))
+            tiles.append(tifffile.imread(f"{RAW}/dem/tile_{r}{c}.tif"))
+        rows.append(np.hstack(tiles))
+    np.savez_compressed(f"{RAW}/dem/pgh_dem_5m.npz", z=np.vstack(rows), xmin=x0, ymax=y1, res=res)
+
+
+SOURCES = {"crashes": crashes, "pogoh": pogoh, "gtfs": gtfs, "osm": osm, "dem": dem}
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser()

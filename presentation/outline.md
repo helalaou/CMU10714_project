@@ -18,6 +18,7 @@ Figures: `presentation/fig*.png` (regenerate with `python3 presentation/make_fig
 - 7,069 intersections × 44 quarters, built from public data: OSM sidewalks, PRT bus schedules, POGOH trips and PennDOT crashes.
 - Risk concentrates at arterial intersections with bus service and marked crossings.
 - Sidewalk tags track pedestrian exposure, not safety. Bike-share activity carries no signal.
+- Optional, `fig6_topology.png`: steep or downhill approaches and skewed crosswalks are not riskier. Intersections on through-routes (high betweenness) are.
 
 ## 5. Takeaway (~15 s) — `fig4_hotspots.png`
 - The model matches a 13-feature regression. Only crash history brings any model up to the historical average.

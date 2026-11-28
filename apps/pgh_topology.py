@@ -2,7 +2,7 @@
 
     python3 apps/pgh_topology.py     # -> data/pgh_topology.csv, results/pgh_topology_tests.{json,png}
 
-Elevation: USGS 3DEP bare-earth DEM, 5 m, fetched as 2x2 tiles for the city's bounding box.
+Elevation: USGS 3DEP bare-earth DEM, 5 m (python3 apps/download_pgh.py --only dem).
 Per intersection, on the same graph as prepare_pgh_crash.build_graph:
   slope     max_approach_grade    steepest street within 30 m of the node (|rise|/run, %)
             downhill_approach     steepest leg on which traffic descends into the node (%)
@@ -24,8 +24,6 @@ Tests, node level (training-quarter totals, log-days offset, robust SEs):
 import json
 import os
 import sys
-import urllib.parse
-import urllib.request
 
 import geopandas as gpd
 import matplotlib.pyplot as plt
@@ -36,7 +34,6 @@ import pandas as pd
 import scipy.sparse as sp
 import shapely
 import statsmodels.api as sm
-import tifffile
 from scipy import ndimage, stats
 from shapely.geometry import LineString, Point
 
@@ -45,34 +42,13 @@ import crash_forecast as cf  # noqa: E402
 from prepare_pgh_crash import CRS, RAW, as_list  # noqa: E402
 
 DEM_RES, LEG_M = 5.0, 30.0
-DEM_URL = "https://elevation.nationalmap.gov/arcgis/rest/services/3DEPElevation/ImageServer/exportImage?"
 NEW = ["max_approach_grade", "downhill_approach", "terrain_slope", "min_leg_angle", "crossing_skew",
        "crossing_length_m", "log_betweenness", "closeness", "mean_leg_length_m"]
 
 
 def dem():
-    """(elevation array, xmin, ymax) in EPSG:32617, cached as npz."""
-    path = f"{RAW}/dem/pgh_dem_5m.npz"
-    if not os.path.exists(path):
-        os.makedirs(os.path.dirname(path), exist_ok=True)
-        b = gpd.read_file(f"{RAW}/osm/city.geojson").to_crs(CRS).total_bounds
-        x0, y0, x1, y1 = np.floor(b[0] / 10) * 10 - 200, np.floor(b[1] / 10) * 10 - 200, \
-            np.ceil(b[2] / 10) * 10 + 200, np.ceil(b[3] / 10) * 10 + 200
-        xm, ym = (x0 + x1) / 2, (y0 + y1) / 2
-        rows = []
-        for ya, yb in ((ym, y1), (y0, ym)):                    # top row first
-            row = []
-            for xa, xb in ((x0, xm), (xm, x1)):
-                q = urllib.parse.urlencode({
-                    "bbox": f"{xa},{ya},{xb},{yb}", "bboxSR": 32617, "imageSR": 32617,
-                    "size": f"{round((xb - xa) / DEM_RES)},{round((yb - ya) / DEM_RES)}", "format": "tiff",
-                    "pixelType": "F32", "interpolation": "RSP_BilinearInterpolation", "f": "image"})
-                tmp = f"{RAW}/dem/tile.tif"
-                urllib.request.urlretrieve(DEM_URL + q, tmp)
-                row.append(tifffile.imread(tmp)); os.remove(tmp)
-            rows.append(np.hstack(row))
-        np.savez_compressed(path, z=np.vstack(rows), xmin=x0, ymax=y1)
-    d = np.load(path)
+    """(elevation array, xmin, ymax) in EPSG:32617 from apps/download_pgh.py --only dem."""
+    d = np.load(f"{RAW}/dem/pgh_dem_5m.npz")
     return d["z"], float(d["xmin"]), float(d["ymax"])
 
 
