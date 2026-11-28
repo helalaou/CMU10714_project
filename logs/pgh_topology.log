@@ -1,0 +1,95 @@
+Using needle backend
+crosswalks matched to a leg: 9042; nodes with one: 3123
+{
+ "prediction": {
+  "constant rate": {
+   "deviance": 0.20010359009588363,
+   "precision@50": 0.0,
+   "capture@50": 0.0,
+   "precision@100": 0.01,
+   "capture@100": 0.0055248618784530384,
+   "deviance_explained": 0.0
+  },
+  "controls": {
+   "deviance": 0.1601760126033374,
+   "precision@50": 0.24,
+   "capture@50": 0.08287292817679558,
+   "precision@100": 0.22,
+   "capture@100": 0.16574585635359115,
+   "deviance_explained": 0.19953453845287905
+  },
+  "controls + own history": {
+   "deviance": 0.16687886498666588,
+   "precision@50": 0.36,
+   "capture@50": 0.15469613259668508,
+   "precision@100": 0.32,
+   "capture@100": 0.2430939226519337,
+   "deviance_explained": 0.1660376262779567
+  },
+  "controls + own + neighbour history": {
+   "deviance": 0.1668831635144296,
+   "precision@50": 0.36,
+   "capture@50": 0.15469613259668508,
+   "precision@100": 0.32,
+   "capture@100": 0.2430939226519337,
+   "neighbour_history_rr": {
+    "rr": 0.9994543626688229,
+    "lo": 0.9447843964599401,
+    "hi": 1.0572878074623218,
+    "p": 0.9848277902362172
+   },
+   "deviance_explained": 0.16601614476549764
+  },
+  "controls + topology": {
+   "deviance": 0.1541993348960351,
+   "precision@50": 0.32,
+   "capture@50": 0.11602209944751381,
+   "precision@100": 0.27,
+   "capture@100": 0.1878453038674033,
+   "deviance_explained": 0.22940245688671845
+  },
+  "controls + topology + own history": {
+   "deviance": 0.1661726663546921,
+   "precision@50": 0.36,
+   "capture@50": 0.15469613259668508,
+   "precision@100": 0.3,
+   "capture@100": 0.23756906077348067,
+   "deviance_explained": 0.1695667915050042
+  },
+  "controls + topology + own + neighbour history": {
+   "deviance": 0.1663068267719672,
+   "precision@50": 0.38,
+   "capture@50": 0.16022099447513813,
+   "precision@100": 0.31,
+   "capture@100": 0.2430939226519337,
+   "neighbour_history_rr": {
+    "rr": 0.9808730806114857,
+    "lo": 0.9265201845073381,
+    "hi": 1.038414506619576,
+    "p": 0.5067002635742757
+   },
+   "deviance_explained": 0.16889633668102622
+  },
+  "historical average": {
+   "deviance": 0.7168794430611348,
+   "precision@50": 0.34,
+   "capture@50": 0.13812154696132597,
+   "precision@100": 0.31,
+   "capture@100": 0.2430939226519337
+  }
+ },
+ "morans_i": {
+  "raw crash rate": {
+   "I": 0.24188502541523965,
+   "p": 0.001
+  },
+  "residual, controls": {
+   "I": 0.061220057350768166,
+   "p": 0.001
+  },
+  "residual, controls + topology": {
+   "I": 0.039080526040475544,
+   "p": 0.002
+  }
+ }
+}

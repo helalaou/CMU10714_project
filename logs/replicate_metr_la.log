@@ -1,0 +1,34 @@
+207 sensors, 2024 directed edges (4.7% of all pairs), 34272 time steps, 8.1% missing readings
+Using needle backend
+graph=sparse  conv=gcn-root  batched nodes=3312  parameters=6892
+epoch  1  train MAE 5.860  val MAE 4.012 mph  0.39 s/step
+epoch  2  train MAE 4.109  val MAE 3.935 mph  0.39 s/step
+epoch  3  train MAE 4.001  val MAE 3.905 mph  0.39 s/step
+epoch  4  train MAE 3.946  val MAE 3.882 mph  0.40 s/step
+epoch  5  train MAE 3.937  val MAE 3.852 mph  0.39 s/step
+epoch  6  train MAE 3.968  val MAE 3.835 mph  0.39 s/step
+epoch  7  train MAE 3.871  val MAE 3.824 mph  0.39 s/step
+epoch  8  train MAE 3.858  val MAE 3.815 mph  0.40 s/step
+epoch  9  train MAE 3.937  val MAE 3.807 mph  0.39 s/step
+epoch 10  train MAE 3.883  val MAE 3.791 mph  0.41 s/step
+test: {"mae_15min": 3.3635592460632324, "rmse_15min": 6.214848041534424, "mae_30min": 4.062654495239258, "rmse_30min": 7.749570846557617, "mae_60min": 5.176507472991943, "rmse_60min": 9.693315505981445}
+wrote results/replication/metr_la_sparse_gcn_root.json
+graph=identity  conv=gcn  batched nodes=3312  parameters=6828
+epoch  1  train MAE 5.315  val MAE 4.009 mph  0.39 s/step
+epoch  2  train MAE 3.925  val MAE 3.871 mph  0.40 s/step
+epoch  3  train MAE 3.854  val MAE 3.828 mph  0.40 s/step
+epoch  4  train MAE 3.819  val MAE 3.784 mph  0.40 s/step
+epoch  5  train MAE 3.821  val MAE 3.763 mph  0.38 s/step
+epoch  6  train MAE 3.864  val MAE 3.754 mph  0.38 s/step
+epoch  7  train MAE 3.774  val MAE 3.739 mph  0.38 s/step
+epoch  8  train MAE 3.775  val MAE 3.729 mph  0.38 s/step
+epoch  9  train MAE 3.861  val MAE 3.736 mph  0.38 s/step
+epoch 10  train MAE 3.806  val MAE 3.734 mph  0.38 s/step
+test: {"mae_15min": 3.305543899536133, "rmse_15min": 6.228543281555176, "mae_30min": 4.002533435821533, "rmse_30min": 7.741055488586426, "mae_60min": 5.144717216491699, "rmse_60min": 9.756166458129883}
+wrote results/replication/metr_la_identity.json
+graph=sparse  conv=gcn  batched nodes=3312  parameters=6828
+epoch  1  train MAE 7.379  val MAE 6.650 mph  0.39 s/step
+epoch  2  train MAE 6.642  val MAE 6.510 mph  0.40 s/step
+epoch  3  train MAE 6.551  val MAE 6.488 mph  0.40 s/step
+test: {"mae_15min": 6.766284465789795, "rmse_15min": 10.371243476867676, "mae_30min": 6.914338111877441, "rmse_30min": 10.93532943725586, "mae_60min": 7.426496505737305, "rmse_60min": 11.96667766571045}
+wrote results/replication/metr_la_sparse_gcn.json

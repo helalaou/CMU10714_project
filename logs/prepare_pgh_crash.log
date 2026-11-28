@@ -1,0 +1,17 @@
+intersections: 7069, street segments: 10737
+pedestrian crashes: 2152, snapped within 50 m: 1891
+           snapped       ksi    
+              size  sum size sum
+CRASH_YEAR                      
+2015.0         224  191  224  22
+2016.0         228  204  228  28
+2017.0         265  235  265  29
+2018.0         260  226  260  41
+2019.0         248  218  248  36
+2020.0         141  117  141  24
+2021.0         174  161  174  33
+2022.0         181  156  181  29
+2023.0         155  137  155  25
+2024.0         125  109  125  25
+2025.0         151  137  151  35
+wrote data/sidewalk_graph.npz, crash_panel.npz (T=44, N=7069, F_s=7, F_d=5), pgh_nodes.csv, pgh_ped_crashes.csv

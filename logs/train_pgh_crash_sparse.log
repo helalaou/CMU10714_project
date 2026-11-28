@@ -1,0 +1,30 @@
+Using needle backend
+{
+ "model": {
+  "deviance_all": 0.03967545901279514,
+  "deviance_ksi": 0.012853752099681173,
+  "mae_all": 0.0104506312994629,
+  "precision@50": 0.24,
+  "capture@50": 0.08287292817679558,
+  "precision@50_ksi": 0.04,
+  "capture@50_ksi": 0.06818181818181818,
+  "precision@100": 0.23,
+  "capture@100": 0.16022099447513813,
+  "precision@100_ksi": 0.07,
+  "capture@100_ksi": 0.20454545454545456
+ },
+ "historical_average": {
+  "deviance_all": 0.12673722614483837,
+  "deviance_ksi": 0.04666583197251028,
+  "mae_all": 0.01043864343388067,
+  "precision@50": 0.34,
+  "capture@50": 0.13812154696132597,
+  "precision@50_ksi": 0.04,
+  "capture@50_ksi": 0.06818181818181818,
+  "precision@100": 0.31,
+  "capture@100": 0.2430939226519337,
+  "precision@100_ksi": 0.05,
+  "capture@100_ksi": 0.1590909090909091
+ }
+}
+wrote results/pgh_crash_sparse.json, results/pgh_crash_sparse.npz

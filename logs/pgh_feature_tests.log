@@ -1,0 +1,254 @@
+Using needle backend
+{
+ "null (constant rate)": {
+  "deviance_all": 0.04778782314639088,
+  "precision@50": 0.0,
+  "capture@50": 0.0,
+  "quarterly_capture@50": 0.0,
+  "precision@100": 0.01,
+  "capture@100": 0.0055248618784530384,
+  "quarterly_capture@100": 0.006410256410256411,
+  "deviance_explained": 0.0
+ },
+ "street_count": {
+  "deviance_all": 0.04635023543808391,
+  "precision@50": 0.1,
+  "capture@50": 0.027624309392265192,
+  "quarterly_capture@50": 0.02650889162517069,
+  "precision@100": 0.06,
+  "capture@100": 0.03867403314917127,
+  "quarterly_capture@100": 0.03932940444568352,
+  "deviance_explained": 0.030082720108491445
+ },
+ "road_rank": {
+  "deviance_all": 0.04479145651579521,
+  "precision@50": 0.02,
+  "capture@50": 0.0055248618784530384,
+  "quarterly_capture@50": 0.006410256410256411,
+  "precision@100": 0.03,
+  "capture@100": 0.016574585635359115,
+  "quarterly_capture@100": 0.015048130164409234,
+  "deviance_explained": 0.06270146730510706
+ },
+ "sidewalk_tagged_share": {
+  "deviance_all": 0.04582941107480069,
+  "precision@50": 0.0,
+  "capture@50": 0.0,
+  "quarterly_capture@50": 0.0,
+  "precision@100": 0.02,
+  "capture@100": 0.022099447513812154,
+  "quarterly_capture@100": 0.025641025641025644,
+  "deviance_explained": 0.040981403685011686
+ },
+ "no_sidewalk_share": {
+  "deviance_all": 0.047401075984588495,
+  "precision@50": 0.0,
+  "capture@50": 0.0,
+  "quarterly_capture@50": 0.0,
+  "precision@100": 0.01,
+  "capture@100": 0.0055248618784530384,
+  "quarterly_capture@100": 0.0047619047619047615,
+  "deviance_explained": 0.008093006467728037
+ },
+ "sidewalk_m_50m": {
+  "deviance_all": 0.045435084876363725,
+  "precision@50": 0.08,
+  "capture@50": 0.022099447513812154,
+  "quarterly_capture@50": 0.018924099156657295,
+  "precision@100": 0.07,
+  "capture@100": 0.03867403314917127,
+  "quarterly_capture@100": 0.04100387123642938,
+  "deviance_explained": 0.049233007806609885
+ },
+ "crossings_30m": {
+  "deviance_all": 0.04390955372151017,
+  "precision@50": 0.12,
+  "capture@50": 0.03867403314917127,
+  "quarterly_capture@50": 0.03904080415708323,
+  "precision@100": 0.14,
+  "capture@100": 0.09392265193370165,
+  "quarterly_capture@100": 0.09626734161617882,
+  "deviance_explained": 0.08115601777884318
+ },
+ "signals_30m": {
+  "deviance_all": 0.045675933396553584,
+  "precision@50": 0.12,
+  "capture@50": 0.03867403314917127,
+  "quarterly_capture@50": 0.03634741657997472,
+  "precision@100": 0.1,
+  "capture@100": 0.06077348066298342,
+  "quarterly_capture@100": 0.06318909342165156,
+  "deviance_explained": 0.04419305192805778
+ },
+ "log_bus_departures": {
+  "deviance_all": 0.045068384240953906,
+  "precision@50": 0.14,
+  "capture@50": 0.04419889502762431,
+  "quarterly_capture@50": 0.04184562207818021,
+  "precision@100": 0.13,
+  "capture@100": 0.08839779005524862,
+  "quarterly_capture@100": 0.08507711065850602,
+  "deviance_explained": 0.056906524013583426
+ },
+ "log_pogoh_trips": {
+  "deviance_all": 0.0474567063961064,
+  "precision@50": 0.14,
+  "capture@50": 0.03867403314917127,
+  "quarterly_capture@50": 0.030964126312963525,
+  "precision@100": 0.11,
+  "capture@100": 0.06077348066298342,
+  "quarterly_capture@100": 0.06061062107573736,
+  "deviance_explained": 0.006928893774260314
+ },
+ "pogoh_in_service": {
+  "deviance_all": 0.047237402432932576,
+  "precision@50": 0.0,
+  "capture@50": 0.0,
+  "quarterly_capture@50": 0.0,
+  "precision@100": 0.01,
+  "capture@100": 0.0055248618784530384,
+  "quarterly_capture@100": 0.006410256410256411,
+  "deviance_explained": 0.011518011853609011
+ },
+ "quarter_sin": {
+  "deviance_all": 0.04767291010306313,
+  "precision@50": 0.0,
+  "capture@50": 0.0,
+  "quarterly_capture@50": 0.0,
+  "precision@100": 0.01,
+  "capture@100": 0.0055248618784530384,
+  "quarterly_capture@100": 0.006410256410256411,
+  "deviance_explained": 0.002404651138339653
+ },
+ "quarter_cos": {
+  "deviance_all": 0.047850305029107906,
+  "precision@50": 0.0,
+  "capture@50": 0.0,
+  "quarterly_capture@50": 0.0,
+  "precision@100": 0.01,
+  "capture@100": 0.0055248618784530384,
+  "quarterly_capture@100": 0.006410256410256411,
+  "deviance_explained": -0.0013074854346393217
+ },
+ "crashes_prev_4q": {
+  "deviance_all": 0.045832376219624923,
+  "precision@50": 0.18,
+  "capture@50": 0.0718232044198895,
+  "quarterly_capture@50": 0.08184059695687604,
+  "precision@100": 0.22,
+  "capture@100": 0.16022099447513813,
+  "quarterly_capture@100": 0.16897817944329574,
+  "deviance_explained": 0.04091935556000814
+ },
+ "all static": {
+  "deviance_all": 0.0414553936530721,
+  "precision@50": 0.22,
+  "capture@50": 0.07734806629834254,
+  "quarterly_capture@50": 0.07852582387466109,
+  "precision@100": 0.22,
+  "capture@100": 0.143646408839779,
+  "quarterly_capture@100": 0.14439023508790952,
+  "deviance_explained": 0.1325113611875628
+ },
+ "all dynamic": {
+  "deviance_all": 0.04458563578773995,
+  "precision@50": 0.16,
+  "capture@50": 0.04419889502762431,
+  "quarterly_capture@50": 0.04216033750917472,
+  "precision@100": 0.13,
+  "capture@100": 0.08287292817679558,
+  "quarterly_capture@100": 0.08089447159214601,
+  "deviance_explained": 0.06700843745992591
+ },
+ "static + dynamic": {
+  "deviance_all": 0.0406195361207896,
+  "precision@50": 0.24,
+  "capture@50": 0.08287292817679558,
+  "quarterly_capture@50": 0.07685135708391522,
+  "precision@100": 0.22,
+  "capture@100": 0.15469613259668508,
+  "quarterly_capture@100": 0.14403133472900917,
+  "deviance_explained": 0.15000237620454693
+ },
+ "static + dynamic + prev 4q": {
+  "deviance_all": 0.040119498100461316,
+  "precision@50": 0.24,
+  "capture@50": 0.08839779005524862,
+  "quarterly_capture@50": 0.09476655988283895,
+  "precision@100": 0.24,
+  "capture@100": 0.17679558011049723,
+  "quarterly_capture@100": 0.1658044367346693,
+  "deviance_explained": 0.1604660882425799
+ },
+ "static + dynamic + prev 4q + train totals": {
+  "deviance_all": 0.042639658624681755,
+  "precision@50": 0.38,
+  "capture@50": 0.14917127071823205,
+  "quarterly_capture@50": 0.14701538771306213,
+  "precision@100": 0.29,
+  "capture@100": 0.2265193370165746,
+  "quarterly_capture@100": 0.2249880610345726,
+  "deviance_explained": 0.10772963032734273
+ },
+ "prev 4q, one-step (leaks into horizon totals)": {
+  "deviance_all": 0.04584085939952239,
+  "precision@50": 0.7,
+  "capture@50": 0.27624309392265195,
+  "quarterly_capture@50": 0.07736935760191573,
+  "precision@100": 0.75,
+  "capture@100": 0.4972375690607735,
+  "quarterly_capture@100": 0.16005170540054262,
+  "deviance_explained": 0.04074183795533548
+ },
+ "historical average": {
+  "deviance_all": 0.12673722614483837,
+  "precision@50": 0.34,
+  "capture@50": 0.13812154696132597,
+  "quarterly_capture@50": 0.12778461848229292,
+  "precision@100": 0.31,
+  "capture@100": 0.2430939226519337,
+  "quarterly_capture@100": 0.24795376888400145,
+  "deviance_explained": -1.6520820116998793
+ },
+ "CrashSTGNN sparse (one-step)": {
+  "deviance_all": 0.03967545901279514,
+  "precision@50": 0.24,
+  "capture@50": 0.08287292817679558,
+  "quarterly_capture@50": 0.07907897442781164,
+  "precision@100": 0.23,
+  "capture@100": 0.16022099447513813,
+  "quarterly_capture@100": 0.15222150803546153,
+  "deviance_explained": 0.16975797597527542
+ },
+ "CrashSTGNN identity (one-step)": {
+  "deviance_all": 0.03989478963858062,
+  "precision@50": 0.24,
+  "capture@50": 0.08839779005524862,
+  "quarterly_capture@50": 0.08637516660772475,
+  "precision@100": 0.22,
+  "capture@100": 0.16574585635359115,
+  "quarterly_capture@100": 0.16043921625316973,
+  "deviance_explained": 0.16516829995857163
+ },
+ "CrashSTGNN sparse_history (one-step)": {
+  "deviance_all": 0.041456628297078,
+  "precision@50": 0.34,
+  "capture@50": 0.13259668508287292,
+  "quarterly_capture@50": 0.12349652931048283,
+  "precision@100": 0.29,
+  "capture@100": 0.22099447513812154,
+  "quarterly_capture@100": 0.21648523741547,
+  "deviance_explained": 0.13248552523345125
+ },
+ "CrashSTGNN identity_history (one-step)": {
+  "deviance_all": 0.04305234449679582,
+  "precision@50": 0.36,
+  "capture@50": 0.14917127071823205,
+  "quarterly_capture@50": 0.14180578250345693,
+  "precision@100": 0.3,
+  "capture@100": 0.2265193370165746,
+  "quarterly_capture@100": 0.22663641268292434,
+  "deviance_explained": 0.09909383474297684
+ }
+}
+wrote results/pgh_feature_tests.json, .png
