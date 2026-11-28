@@ -67,7 +67,7 @@ We keep `main` limited to working, reviewed code. Each task from the table gets 
 
 ### Commits
 
-We write commit messages in the imperative mood with a short summary line, for example `Add CSR transpose to SparseNDArray`. Each commit is a logically complete unit, not an end-of-day snapshot. Datasets and generated files stay out of git: `data/*.npz` and build artifacts belong in `.gitignore`.
+We write commit messages in the imperative mood with a short summary line, for example `Add CSR transpose to SparseNDArray`. Each commit is a logically complete unit, not an end-of-day snapshot. Processed datasets in `data/` are committed so the report runs without downloads; raw downloads stay out of git (see [Data](#data)).
 
 ### Tests
 
@@ -80,6 +80,18 @@ make                                      # compile the C++ backend (needs cmake
 python3 -m pytest tests/test_sparse.py tests/test_graph_model.py tests/test_integration.py
 python3 benchmarks/bench_spmm.py          # sparse vs dense scaling; writes benchmarks/results/
 ```
+
+## Data
+
+The processed files in `data/` (crash panel, sidewalk graph, METR-LA speeds and graph) are committed, and the report reads them directly. Rebuilding them from scratch needs the raw downloads, about 550 MB, which are git-ignored:
+
+```
+python3 apps/download_pgh.py --only crashes pogoh gtfs dem    # Pittsburgh raw data -> data/raw/pgh/
+python3 apps/prepare_pgh_crash.py                             # -> data/crash_panel.npz, data/sidewalk_graph.npz
+python3 apps/prepare_metr_la.py                               # METR-LA download and preprocessing
+```
+
+The OSM snapshot in `data/raw/pgh/osm/` is committed rather than downloaded. OpenStreetMap changes over time, so a fresh download would produce a different intersection graph from the one behind the committed data and results.
 
 ## Train the METR-LA model
 
