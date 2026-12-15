@@ -1,6 +1,7 @@
 # Sparse Graph Learning in Needle with an Application to Sidewalk Accessibility
 
-Final project for 10-714 Deep Learning Systems (Fall 2026), 
+Final project for 10-714 Deep Learning Systems (Fall 2026)
+
 Machine Learning Department, School of Computer Science, Carnegie Mellon University.
 
 **Team:** Hamza El Alaoui, Christine Mendoza
